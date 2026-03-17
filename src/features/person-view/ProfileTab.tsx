@@ -1,0 +1,420 @@
+import { useState } from 'react';
+import type { Person, RetentionRisk } from '../../types';
+import { updatePerson, useActivePeople } from '../../db/hooks/usePeople';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/database';
+import { calculateVelocity, classificationLabel, classificationBgColor } from '../velocity/calculateVelocity';
+
+function EditableField({
+  label,
+  value,
+  onSave,
+  multiline,
+}: {
+  label: string;
+  value: string;
+  onSave: (val: string) => void;
+  multiline?: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+
+  function handleSave() {
+    onSave(draft);
+    setEditing(false);
+  }
+
+  function handleCancel() {
+    setDraft(value);
+    setEditing(false);
+  }
+
+  if (editing) {
+    return (
+      <div>
+        <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
+          {label}
+        </label>
+        {multiline ? (
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            rows={3}
+            className="w-full rounded border border-border bg-cream px-3 py-2 text-sm text-walnut placeholder:text-warm-gray/50 focus:border-gold focus:outline-none"
+            autoFocus
+          />
+        ) : (
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleSave()}
+            className="w-full rounded border border-border bg-cream px-3 py-2 text-sm text-walnut placeholder:text-warm-gray/50 focus:border-gold focus:outline-none"
+            autoFocus
+          />
+        )}
+        <div className="mt-2 flex gap-2">
+          <button
+            onClick={handleSave}
+            className="rounded bg-walnut px-3 py-1 text-xs font-medium text-cream hover:bg-walnut/90"
+          >
+            Save
+          </button>
+          <button
+            onClick={handleCancel}
+            className="rounded border border-border px-3 py-1 text-xs font-medium text-walnut hover:border-gold"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
+        {label}
+      </label>
+      <div
+        onClick={() => {
+          setDraft(value);
+          setEditing(true);
+        }}
+        className="min-h-[2rem] cursor-pointer rounded border border-transparent px-3 py-2 text-sm transition-colors hover:border-border hover:bg-cream-card"
+      >
+        {value ? (
+          <span className="text-walnut">{value}</span>
+        ) : (
+          <span className="italic text-warm-gray/40">Click to add...</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EditablePriorities({
+  priorities,
+  onSave,
+}: {
+  priorities: string[];
+  onSave: (val: string[]) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(priorities.join('\n'));
+
+  function handleSave() {
+    const items = draft
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    onSave(items);
+    setEditing(false);
+  }
+
+  if (editing) {
+    return (
+      <div>
+        <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
+          Priorities
+        </label>
+        <textarea
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          rows={4}
+          placeholder="One priority per line..."
+          className="w-full rounded border border-border bg-cream px-3 py-2 text-sm text-walnut placeholder:text-warm-gray/50 focus:border-gold focus:outline-none"
+          autoFocus
+        />
+        <div className="mt-2 flex gap-2">
+          <button
+            onClick={handleSave}
+            className="rounded bg-walnut px-3 py-1 text-xs font-medium text-cream hover:bg-walnut/90"
+          >
+            Save
+          </button>
+          <button
+            onClick={() => {
+              setDraft(priorities.join('\n'));
+              setEditing(false);
+            }}
+            className="rounded border border-border px-3 py-1 text-xs font-medium text-walnut hover:border-gold"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
+        Priorities
+      </label>
+      <div
+        onClick={() => {
+          setDraft(priorities.join('\n'));
+          setEditing(true);
+        }}
+        className="min-h-[2rem] cursor-pointer rounded border border-transparent px-3 py-2 text-sm transition-colors hover:border-border hover:bg-cream-card"
+      >
+        {priorities.length > 0 ? (
+          <ul className="space-y-1">
+            {priorities.map((p, i) => (
+              <li key={i} className="flex items-start gap-2 text-walnut">
+                <span className="mt-1.5 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-gold" />
+                {p}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <span className="italic text-warm-gray/40">Click to add...</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ProfileTab({ person }: { person: Person }) {
+  const personId = person.id!;
+  const allPeople = useActivePeople();
+  const allRewards = useLiveQuery(() => db.rewards.toArray()) ?? [];
+  const velocity = calculateVelocity(person, allPeople, allRewards);
+
+  function save(field: keyof Person, value: string | string[]) {
+    updatePerson(personId, { [field]: value });
+  }
+
+  return (
+    <div className="space-y-8">
+      {/* Personal Context */}
+      <section>
+        <h3 className="mb-4 text-sm font-semibold text-walnut">Personal Context</h3>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <EditableField
+            label="Location"
+            value={person.location ?? ''}
+            onSave={(v) => save('location', v)}
+          />
+          <EditableField
+            label="Family"
+            value={person.family ?? ''}
+            onSave={(v) => save('family', v)}
+          />
+          <EditableField
+            label="Hobbies & Interests"
+            value={person.hobbies ?? ''}
+            onSave={(v) => save('hobbies', v)}
+          />
+          <EditableField
+            label="Notes & Reminders"
+            value={person.personalNotes ?? ''}
+            onSave={(v) => save('personalNotes', v)}
+            multiline
+          />
+        </div>
+      </section>
+
+      {/* Role & Identity */}
+      <section>
+        <h3 className="mb-4 text-sm font-semibold text-walnut">Role & Identity</h3>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <EditableField
+            label="Role / Job Title"
+            value={person.role ?? ''}
+            onSave={(v) => save('role', v)}
+          />
+          <EditableField
+            label="Team"
+            value={person.team ?? ''}
+            onSave={(v) => save('team', v)}
+          />
+          <EditableField
+            label="Email"
+            value={person.email ?? ''}
+            onSave={(v) => save('email', v)}
+          />
+          <EditableField
+            label="Manager Note"
+            value={person.managerNote ?? ''}
+            onSave={(v) => save('managerNote', v)}
+            multiline
+          />
+        </div>
+      </section>
+
+      {/* Priorities */}
+      <section>
+        <EditablePriorities
+          priorities={person.priorities ?? []}
+          onSave={(v) => save('priorities', v)}
+        />
+      </section>
+
+      {/* Level & Tenure Stats */}
+      <section>
+        <div className="mb-4 flex items-center gap-3">
+          <h3 className="text-sm font-semibold text-walnut">Level & Tenure</h3>
+          {velocity.classification && (
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide ${classificationBgColor(velocity.classification)}`}>
+              {classificationLabel(velocity.classification)}
+            </span>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+          <StatBlock
+            label="Current Level"
+            value={person.level ?? '—'}
+          />
+          <StatBlock
+            label="Time in Level"
+            value={person.levelSince ? formatDuration(person.levelSince) : '—'}
+            alert={person.levelSince ? monthsSince(person.levelSince) >= 24 : false}
+          />
+          <StatBlock
+            label="Org Tenure"
+            value={person.since ? formatDuration(person.since) : '—'}
+          />
+          <RetentionRiskSelect
+            value={person.retentionRisk}
+            onChange={(v) => updatePerson(personId, { retentionRisk: v })}
+          />
+          <MonthStatBlock
+            label="Projected Promo"
+            value={person.promoTimeline ?? ''}
+            onSave={(v) => updatePerson(personId, { promoTimeline: v || undefined })}
+          />
+        </div>
+      </section>
+
+    </div>
+  );
+}
+
+const RISK_STYLES: Record<string, string> = {
+  high: 'text-terracotta',
+  medium: 'text-amber-signal',
+  low: 'text-sage',
+};
+
+function RetentionRiskSelect({
+  value,
+  onChange,
+}: {
+  value?: RetentionRisk;
+  onChange: (v: RetentionRisk | undefined) => void;
+}) {
+  return (
+    <div className="rounded-lg border border-border bg-cream-card p-4">
+      <p className="text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
+        Retention Risk
+      </p>
+      <select
+        value={value ?? ''}
+        onChange={(e) =>
+          onChange(e.target.value ? (e.target.value as RetentionRisk) : undefined)
+        }
+        className={`mt-1 w-full rounded border border-border bg-cream px-2 py-1 font-mono text-lg font-medium focus:border-gold focus:outline-none ${
+          value ? RISK_STYLES[value] : 'text-walnut'
+        }`}
+      >
+        <option value="">—</option>
+        <option value="low">Low</option>
+        <option value="medium">Medium</option>
+        <option value="high">High</option>
+      </select>
+    </div>
+  );
+}
+
+function MonthStatBlock({
+  label,
+  value,
+  onSave,
+}: {
+  label: string;
+  value: string;
+  onSave: (val: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+
+  function handleSave() {
+    onSave(draft);
+    setEditing(false);
+  }
+
+  function formatDisplay(v: string): string {
+    if (!v) return '';
+    // Handle yyyy-MM format from month picker
+    const parts = v.split('-');
+    if (parts.length === 2) {
+      const d = new Date(Number(parts[0]), Number(parts[1]) - 1);
+      return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+    }
+    return v;
+  }
+
+  return (
+    <div className="rounded-lg border border-border bg-cream-card p-4">
+      <p className="text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
+        {label}
+      </p>
+      {editing ? (
+        <div className="mt-1">
+          <input
+            type="month"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={handleSave}
+            className="w-full rounded border border-border bg-cream px-2 py-1 font-mono text-sm text-walnut focus:border-gold focus:outline-none"
+            autoFocus
+          />
+        </div>
+      ) : (
+        <p
+          onClick={() => { setDraft(value); setEditing(true); }}
+          className="mt-1 cursor-pointer font-mono text-lg font-medium text-walnut"
+        >
+          {formatDisplay(value) || <span className="text-warm-gray/40">—</span>}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function StatBlock({
+  label,
+  value,
+  alert,
+}: {
+  label: string;
+  value: string;
+  alert?: boolean;
+}) {
+  return (
+    <div className="rounded-lg border border-border bg-cream-card p-4">
+      <p className="text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
+        {label}
+      </p>
+      <p className={`mt-1 font-mono text-lg font-medium ${alert ? 'text-amber-signal' : 'text-walnut'}`}>
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function monthsSince(date: Date): number {
+  return Math.floor(
+    (Date.now() - new Date(date).getTime()) / (1000 * 60 * 60 * 24 * 30)
+  );
+}
+
+function formatDuration(date: Date): string {
+  const months = monthsSince(date);
+  if (months < 12) return `${months}mo`;
+  const years = Math.floor(months / 12);
+  const rem = months % 12;
+  return rem > 0 ? `${years}y ${rem}mo` : `${years}y`;
+}
