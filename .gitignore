@@ -35,6 +35,7 @@ Thumbs.db
 
 # Superpowers / Claude Code
 .superpowers
+.worktrees
 
 # TypeScript
 *.tsbuildinfo
