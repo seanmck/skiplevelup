@@ -5,12 +5,19 @@ import { db } from '../../db/database';
 
 type Step = 'pick' | 'preview' | 'done';
 
-export function ImportFlow({ onClose }: { onClose: () => void }) {
+export function ImportFlow({ onClose, inline }: { onClose?: () => void; inline?: boolean }) {
   const [step, setStep] = useState<Step>('pick');
   const [mapped, setMapped] = useState<MappedPerson[]>([]);
   const [importedCount, setImportedCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  function reset() {
+    setStep('pick');
+    setMapped([]);
+    setImportedCount(0);
+    setError(null);
+  }
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -89,104 +96,116 @@ export function ImportFlow({ onClose }: { onClose: () => void }) {
     setStep('done');
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-walnut/30">
-      <div className="mx-4 w-full max-w-2xl rounded-lg border border-border bg-cream p-6 shadow-[0_4px_12px_rgba(44,36,24,0.12)]">
-        {step === 'pick' && (
-          <>
-            <h2 className="mb-1 text-xl font-bold text-walnut">Import People</h2>
-            <p className="mb-5 text-sm text-warm-gray">
-              Upload a CSV with columns: Employee name, Current level, Career stage,
-              Address book title, Months at MS, Months in level, Direct manager
-            </p>
-            {error && (
-              <p className="mb-4 text-sm text-terracotta">{error}</p>
-            )}
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".csv"
-              onChange={handleFile}
-              className="hidden"
-            />
-            <div className="flex gap-3">
-              <button
-                onClick={() => fileRef.current?.click()}
-                className="rounded-lg bg-walnut px-4 py-2.5 text-sm font-medium text-cream hover:bg-walnut/90 transition-colors"
-              >
-                Choose CSV File
-              </button>
+  const content = (
+    <>
+      {step === 'pick' && (
+        <>
+          <h2 className="mb-1 text-xl font-bold text-walnut">Import People</h2>
+          <p className="mb-5 text-sm text-warm-gray">
+            Upload a CSV with columns: Employee name, Current level, Career stage,
+            Address book title, Months at MS, Months in level, Direct manager
+          </p>
+          {error && (
+            <p className="mb-4 text-sm text-terracotta">{error}</p>
+          )}
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".csv"
+            onChange={handleFile}
+            className="hidden"
+          />
+          <div className="flex gap-3">
+            <button
+              onClick={() => fileRef.current?.click()}
+              className="rounded-lg bg-walnut px-4 py-2.5 text-sm font-medium text-cream hover:bg-walnut/90 transition-colors"
+            >
+              Choose CSV File
+            </button>
+            {!inline && onClose && (
               <button
                 onClick={onClose}
                 className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-walnut hover:border-gold transition-colors"
               >
                 Cancel
               </button>
-            </div>
-          </>
-        )}
+            )}
+          </div>
+        </>
+      )}
 
-        {step === 'preview' && (
-          <>
-            <h2 className="mb-1 text-xl font-bold text-walnut">Preview Import</h2>
-            <p className="mb-4 text-sm text-warm-gray">
-              {mapped.length} people found. Review before importing.
-            </p>
-            <div className="mb-5 max-h-80 overflow-auto rounded border border-border">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-cream-card">
-                  <tr className="text-left text-[11px] uppercase tracking-[0.5px] text-warm-gray">
-                    <th className="px-3 py-2">Name</th>
-                    <th className="px-3 py-2">Role</th>
-                    <th className="px-3 py-2">Level</th>
-                    <th className="px-3 py-2">Stage</th>
-                    <th className="px-3 py-2">Manager</th>
+      {step === 'preview' && (
+        <>
+          <h2 className="mb-1 text-xl font-bold text-walnut">Preview Import</h2>
+          <p className="mb-4 text-sm text-warm-gray">
+            {mapped.length} people found. Review before importing.
+          </p>
+          <div className="mb-5 max-h-80 overflow-auto rounded border border-border">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-cream-card">
+                <tr className="text-left text-[11px] uppercase tracking-[0.5px] text-warm-gray">
+                  <th className="px-3 py-2">Name</th>
+                  <th className="px-3 py-2">Role</th>
+                  <th className="px-3 py-2">Level</th>
+                  <th className="px-3 py-2">Stage</th>
+                  <th className="px-3 py-2">Manager</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mapped.map((m, i) => (
+                  <tr key={i} className="border-t border-border/60">
+                    <td className="px-3 py-2 font-medium text-walnut">{m.person.name}</td>
+                    <td className="px-3 py-2 text-warm-gray">{m.person.role}</td>
+                    <td className="px-3 py-2 font-mono text-xs">{m.person.level || '—'}</td>
+                    <td className="px-3 py-2 font-mono text-xs">{m.person.careerStage || '—'}</td>
+                    <td className="px-3 py-2 text-warm-gray">{m.managerName || '—'}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {mapped.map((m, i) => (
-                    <tr key={i} className="border-t border-border/60">
-                      <td className="px-3 py-2 font-medium text-walnut">{m.person.name}</td>
-                      <td className="px-3 py-2 text-warm-gray">{m.person.role}</td>
-                      <td className="px-3 py-2 font-mono text-xs">{m.person.level || '—'}</td>
-                      <td className="px-3 py-2 font-mono text-xs">{m.person.careerStage || '—'}</td>
-                      <td className="px-3 py-2 text-warm-gray">{m.managerName || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex gap-3">
-              <button
-                onClick={handleImport}
-                className="rounded-lg bg-walnut px-4 py-2.5 text-sm font-medium text-cream hover:bg-walnut/90 transition-colors"
-              >
-                Import {mapped.length} People
-              </button>
-              <button
-                onClick={() => { setStep('pick'); setMapped([]); }}
-                className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-walnut hover:border-gold transition-colors"
-              >
-                Back
-              </button>
-            </div>
-          </>
-        )}
-
-        {step === 'done' && (
-          <>
-            <h2 className="mb-1 text-xl font-bold text-walnut">Import Complete</h2>
-            <p className="mb-5 text-sm text-warm-gray">
-              {importedCount} people imported successfully.
-            </p>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex gap-3">
             <button
-              onClick={onClose}
+              onClick={handleImport}
               className="rounded-lg bg-walnut px-4 py-2.5 text-sm font-medium text-cream hover:bg-walnut/90 transition-colors"
             >
-              Done
+              Import {mapped.length} People
             </button>
-          </>
-        )}
+            <button
+              onClick={() => { setStep('pick'); setMapped([]); }}
+              className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-walnut hover:border-gold transition-colors"
+            >
+              Back
+            </button>
+          </div>
+        </>
+      )}
+
+      {step === 'done' && (
+        <>
+          <h2 className="mb-1 text-xl font-bold text-walnut">Import Complete</h2>
+          <p className="mb-5 text-sm text-warm-gray">
+            {importedCount} people imported successfully.
+          </p>
+          <button
+            onClick={inline ? reset : onClose}
+            className="rounded-lg bg-walnut px-4 py-2.5 text-sm font-medium text-cream hover:bg-walnut/90 transition-colors"
+          >
+            {inline ? 'Import Another' : 'Done'}
+          </button>
+        </>
+      )}
+    </>
+  );
+
+  if (inline) {
+    return <div>{content}</div>;
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-walnut/30">
+      <div className="mx-4 w-full max-w-2xl rounded-lg border border-border bg-cream p-6 shadow-[0_4px_12px_rgba(44,36,24,0.12)]">
+        {content}
       </div>
     </div>
   );

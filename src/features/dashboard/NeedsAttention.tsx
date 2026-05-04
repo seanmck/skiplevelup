@@ -3,6 +3,7 @@ import type { Person, Mood } from '../../types';
 import { MoodDot } from '../../shared/MoodBadge';
 import { Avatar } from '../../shared/Avatar';
 import type { VelocityResult } from '../velocity/calculateVelocity';
+import { useManagerDataSettings } from '../../shared/ManagerDataContext';
 
 function daysSinceMet(date: Date | null | undefined): number | null {
   if (!date) return null;
@@ -20,6 +21,8 @@ export function NeedsAttention({
   latestMoods: Map<number, Mood>;
   velocities?: Map<number, VelocityResult>;
 }) {
+  const { hideManagerData, managerIds } = useManagerDataSettings();
+
   if (people.length === 0) return null;
 
   return (
@@ -34,11 +37,12 @@ export function NeedsAttention({
           {people.map((person) => {
             const mood = latestMoods.get(person.id!);
             const days = daysSinceMet(person.lastMeeting);
-            const isLowMood = mood && mood.score <= 2;
+            const isLowMood = mood && mood.score <= 1;
             const isOverdue = days !== null && days > 180;
             const v = velocities?.get(person.id!);
-            const isStalled = v?.classification === 'stalled';
-            const isApproaching = v?.classification === 'approaching';
+            const isManagerRedacted = hideManagerData && managerIds.has(person.id!);
+            const isStalled = !isManagerRedacted && v?.classification === 'stalled';
+            const isApproaching = !isManagerRedacted && v?.classification === 'approaching';
 
             return (
               <Link

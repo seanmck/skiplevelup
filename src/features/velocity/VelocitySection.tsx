@@ -6,6 +6,7 @@ import {
   calculateVelocity,
   classificationLabel,
   classificationBgColor,
+  classificationTooltip,
   velocityNarrative,
   type VelocityResult,
 } from './calculateVelocity';
@@ -355,7 +356,10 @@ export function VelocitySection({ person }: { person: Person }) {
         <h3 className="text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
           Promotion Velocity
         </h3>
-        <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide ${classificationBgColor(result.classification)}`}>
+        <span
+          className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide cursor-help ${classificationBgColor(result.classification)}`}
+          title={classificationTooltip(result.classification)}
+        >
           {classificationLabel(result.classification)}
         </span>
       </div>

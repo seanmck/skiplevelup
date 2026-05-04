@@ -1,13 +1,14 @@
 const MOOD_CONFIG: Record<number, { dot: string; label: string }> = {
-  1: { dot: 'bg-terracotta', label: 'Struggling' },
-  2: { dot: 'bg-amber-signal', label: 'Low' },
-  3: { dot: 'bg-gold', label: 'Neutral' },
-  4: { dot: 'bg-sage', label: 'Good' },
-  5: { dot: 'bg-sage', label: 'Great' },
+  1: { dot: 'bg-terracotta', label: 'Low' },
+  2: { dot: 'bg-gold', label: 'Medium' },
+  3: { dot: 'bg-sage', label: 'High' },
+  // Legacy mappings for old 5-point data
+  4: { dot: 'bg-sage', label: 'High' },
+  5: { dot: 'bg-sage', label: 'High' },
 };
 
 export function MoodBadge({ score, size = 'sm' }: { score: number; size?: 'sm' | 'lg' }) {
-  const config = MOOD_CONFIG[score] ?? MOOD_CONFIG[3];
+  const config = MOOD_CONFIG[score] ?? MOOD_CONFIG[2];
   const dotSize = size === 'lg' ? 'h-3 w-3' : 'h-2 w-2';
   const textSize = size === 'lg' ? 'text-base' : 'text-sm';
   return (
@@ -19,7 +20,7 @@ export function MoodBadge({ score, size = 'sm' }: { score: number; size?: 'sm' |
 }
 
 export function MoodDot({ score }: { score: number }) {
-  const config = MOOD_CONFIG[score] ?? MOOD_CONFIG[3];
+  const config = MOOD_CONFIG[score] ?? MOOD_CONFIG[2];
   return (
     <span
       className={`inline-block h-2.5 w-2.5 rounded-full ${config.dot}`}

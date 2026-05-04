@@ -1,125 +1,193 @@
-import { useState } from 'react';
-import { Link, Outlet } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useActivePeople } from '../db/hooks/usePeople';
-import { BackupPanel } from '../features/backup/BackupPanel';
+import { useManagerDataSettings } from '../shared/ManagerDataContext';
+import { TopoWatermark } from './TopoWatermark';
 
-function useCounts() {
+interface NavItemSpec {
+  to: string;
+  label: string;
+  badge?: { count: number; tone: 'moss' | 'signal' };
+}
+
+function useNavItems(): NavItemSpec[] {
   const people = useActivePeople();
-  const now = Date.now();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const todayMs = today.getTime();
 
   let overdue = 0;
   let upcoming = 0;
-
   for (const p of people) {
     if (!p.nextMeeting) {
-      if (!p.lastMeeting) {
-        overdue++;
-      } else {
-        const days = Math.floor((now - new Date(p.lastMeeting).getTime()) / (1000 * 60 * 60 * 24));
+      if (!p.lastMeeting) overdue++;
+      else {
+        const days = Math.floor((Date.now() - new Date(p.lastMeeting).getTime()) / (1000 * 60 * 60 * 24));
         if (days > 180) overdue++;
       }
     }
-    if (p.nextMeeting && new Date(p.nextMeeting).getTime() >= now) {
-      upcoming++;
+    if (p.nextMeeting) {
+      const meetDate = new Date(p.nextMeeting);
+      meetDate.setHours(0, 0, 0, 0);
+      if (meetDate.getTime() >= todayMs) upcoming++;
     }
   }
 
-  return { overdue, upcoming };
+  return [
+    { to: '/', label: 'Dashboard' },
+    { to: '/talent-discussion/meeting', label: 'Talent Discussion' },
+    {
+      to: '/check-ins',
+      label: 'Check-ins',
+      badge: overdue > 0
+        ? { count: overdue, tone: 'signal' }
+        : upcoming > 0
+          ? { count: upcoming, tone: 'moss' }
+          : undefined,
+    },
+    { to: '/follow-ups', label: 'Follow-ups' },
+    { to: '/team',       label: 'Roster' },
+    { to: '/promos',     label: 'Promos' },
+    { to: '/former',     label: 'Former' },
+    { to: '/settings',   label: 'Settings' },
+  ];
+}
+
+function todayLabel(): string {
+  return new Date().toLocaleDateString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
+  });
+}
+
+function pageBreadcrumb(pathname: string): string {
+  if (pathname === '/') return 'Dashboard';
+  if (pathname.startsWith('/talent-discussion/meeting')) return 'Talent Discussion · Meeting';
+  if (pathname.startsWith('/check-ins')) return 'Check-ins';
+  if (pathname.startsWith('/follow-ups')) return 'Follow-ups';
+  if (pathname.startsWith('/team')) return 'Roster';
+  if (pathname.startsWith('/promos')) return 'Promos';
+  if (pathname.startsWith('/former')) return 'Former';
+  if (pathname.startsWith('/settings')) return 'Settings';
+  if (pathname.startsWith('/person/')) return 'Person';
+  return '';
 }
 
 export function Layout() {
-  const { overdue: overdueCount, upcoming: upcomingCount } = useCounts();
-  const [showBackup, setShowBackup] = useState(false);
+  const items = useNavItems();
+  const { hideManagerData, toggleHideManagerData } = useManagerDataSettings();
+  const location = useLocation();
 
   return (
-    <div className="flex min-h-screen bg-cream">
+    <div className="flex min-h-screen bg-paper">
       {/* Sidebar */}
-      <aside className="flex w-56 flex-shrink-0 flex-col border-r border-border bg-cream-card">
-        <div className="px-6 pt-8 pb-4">
-          <Link to="/" className="flex items-center gap-2">
-            <span className="text-xl font-bold text-walnut">
-              Skip Level Up
-            </span>
+      <aside
+        className="flex w-[210px] flex-shrink-0 flex-col"
+        style={{ background: 'var(--color-ink)', color: 'var(--color-paper)' }}
+      >
+        <div className="px-5 pt-7 pb-5">
+          <Link to="/" className="flex items-center gap-2.5">
+            <BlazeLogo />
+            <div className="leading-none">
+              <div className="cs-display text-[18px] font-semibold tracking-tight" style={{ color: 'var(--color-paper)' }}>
+                SkipLevelUp
+              </div>
+              <div
+                className="mt-1 cs-mono"
+                style={{ fontSize: '9px', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--color-mist)' }}
+              >
+                Cascade · 03
+              </div>
+            </div>
           </Link>
         </div>
-        <nav className="mt-2 flex-1 space-y-0.5 px-3">
-          <Link
-            to="/"
-            className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-walnut hover:bg-cream"
-          >
-            Dashboard
-          </Link>
-          <Link
-            to="/upcoming"
-            className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-walnut hover:bg-cream"
-          >
-            <span>Upcoming</span>
-            {upcomingCount > 0 && (
-              <span className="rounded-full bg-gold px-2 py-0.5 font-mono text-[10px] font-medium text-walnut">
-                {upcomingCount}
-              </span>
-            )}
-          </Link>
-          <Link
-            to="/overdue"
-            className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-walnut hover:bg-cream"
-          >
-            <span>Overdue</span>
-            {overdueCount > 0 && (
-              <span className="rounded-full bg-terracotta px-2 py-0.5 font-mono text-[10px] font-medium text-cream">
-                {overdueCount}
-              </span>
-            )}
-          </Link>
-          <Link
-            to="/team"
-            className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-walnut hover:bg-cream"
-          >
-            Team
-          </Link>
-          <Link
-            to="/org"
-            className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-walnut hover:bg-cream"
-          >
-            Org Structure
-          </Link>
-          <Link
-            to="/promos"
-            className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-walnut hover:bg-cream"
-          >
-            Promos
-          </Link>
-          <Link
-            to="/talent-discussion"
-            className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-walnut hover:bg-cream"
-          >
-            Talent Discussion
-          </Link>
-          <Link
-            to="/former"
-            className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-warm-gray hover:bg-cream hover:text-walnut"
-          >
-            Former
-          </Link>
+
+        <nav className="flex-1 px-2 pt-2 space-y-px">
+          {items.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === '/'}
+              className={({ isActive }) => `cs-nav-item${isActive ? ' active' : ''}`}
+            >
+              <span>{item.label}</span>
+              {item.badge && (
+                <span
+                  className="cs-mono"
+                  style={{
+                    fontSize: '10px',
+                    padding: '1px 6px',
+                    borderRadius: '2px',
+                    background: item.badge.tone === 'signal'
+                      ? 'var(--color-signal)'
+                      : 'var(--color-moss)',
+                    color: 'var(--color-paper)',
+                  }}
+                >
+                  {item.badge.count}
+                </span>
+              )}
+            </NavLink>
+          ))}
         </nav>
-        <div className="border-t border-border px-3 py-3">
+
+        <div className="px-5 pb-6 pt-4 space-y-3" style={{ borderTop: '1px solid rgba(248,244,232,0.10)' }}>
+          <div>
+            <div
+              className="cs-mono"
+              style={{ fontSize: '9px', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--color-mist)' }}
+            >
+              Signed in
+            </div>
+            <div className="mt-1 text-[13px]" style={{ color: 'var(--color-paper)' }}>
+              Sean McKenna
+            </div>
+          </div>
           <button
-            onClick={() => setShowBackup(true)}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-warm-gray hover:bg-cream hover:text-walnut transition-colors"
+            onClick={toggleHideManagerData}
+            className="flex w-full items-center gap-2 text-[12px] cursor-pointer"
+            style={{ color: hideManagerData ? 'var(--color-paper)' : 'var(--color-mist)' }}
           >
-            Backup & Restore
+            <span
+              className="relative inline-flex h-4 w-7 flex-shrink-0 items-center rounded-full transition-colors"
+              style={{ background: hideManagerData ? 'var(--color-moss)' : 'rgba(248,244,232,0.15)' }}
+            >
+              <span
+                className="inline-block h-3 w-3 rounded-full transition-transform"
+                style={{
+                  background: 'var(--color-paper)',
+                  transform: `translateX(${hideManagerData ? '14px' : '2px'})`,
+                }}
+              />
+            </span>
+            <span>Manager Review</span>
           </button>
         </div>
       </aside>
 
-      {/* Main content */}
-      <main className="flex-1 overflow-auto px-8 pt-8 pb-8">
-        <div className="mx-auto max-w-4xl">
-          <Outlet />
+      {/* Main column */}
+      <main className="relative flex-1 overflow-auto">
+        <TopoWatermark />
+        <div className="relative px-10 pt-7 pb-12">
+          <div className="mx-auto max-w-[1180px]">
+            {/* Top crumb row */}
+            <div className="flex items-baseline justify-between">
+              <span className="cs-eyebrow">{pageBreadcrumb(location.pathname)}</span>
+              <span className="cs-eyebrow">{todayLabel()}</span>
+            </div>
+            <div className="cs-rule mt-2 mb-7" />
+
+            <Outlet />
+          </div>
         </div>
       </main>
-
-      {showBackup && <BackupPanel onClose={() => setShowBackup(false)} />}
     </div>
+  );
+}
+
+function BlazeLogo() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden>
+      <path d="M14 3 L25 24 L3 24 Z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M14 11 L20 22 L8 22 Z" fill="currentColor" />
+    </svg>
   );
 }

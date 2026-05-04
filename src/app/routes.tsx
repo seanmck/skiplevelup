@@ -1,29 +1,30 @@
 import type { RouteObject } from 'react-router';
 import { Layout } from './Layout';
-import { PersonList } from '../features/roster/PersonList';
+import { TeamPage } from '../features/roster/TeamPage';
 import { PersonView } from '../features/person-view/PersonView';
 import { CaptureFlow } from '../features/capture/CaptureFlow';
-import { OrgTree } from '../features/org/OrgTree';
 import { Dashboard } from '../features/dashboard/Dashboard';
-import { OverdueList } from '../features/overdue/OverdueList';
-import { UpcomingList } from '../features/upcoming/UpcomingList';
 import { FormerList } from '../features/former/FormerList';
-import { TalentDiscussionPage } from '../features/talent-discussion/TalentDiscussionPage';
+import { SettingsPage } from '../features/settings/SettingsPage';
 import { PromosPage } from '../features/promos/PromosPage';
+import { CheckInsPage } from '../features/checkins/CheckInsPage';
+import { FollowUpsPage } from '../features/followups/FollowUpsPage';
+import { MeetingModePage } from '../features/talent-discussion/MeetingModePage';
 
 export const routes: RouteObject[] = [
   {
     element: <Layout />,
     children: [
       { path: '/', element: <Dashboard /> },
-      { path: '/upcoming', element: <UpcomingList /> },
-      { path: '/overdue', element: <OverdueList /> },
-      { path: '/team', element: <PersonList /> },
+      { path: '/check-ins', element: <CheckInsPage /> },
+      { path: '/check-ins/overdue', element: <CheckInsPage initialTab="overdue" /> },
+      { path: '/team', element: <TeamPage /> },
       { path: '/person/:id', element: <PersonView /> },
       { path: '/person/:id/capture', element: <CaptureFlow /> },
-      { path: '/org', element: <OrgTree /> },
+      { path: '/follow-ups', element: <FollowUpsPage /> },
       { path: '/promos', element: <PromosPage /> },
-      { path: '/talent-discussion', element: <TalentDiscussionPage /> },
+      { path: '/talent-discussion/meeting', element: <MeetingModePage /> },
+      { path: '/settings', element: <SettingsPage /> },
       { path: '/former', element: <FormerList /> },
     ],
   },

@@ -7,6 +7,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { TalentDiscussionSection } from './TalentDiscussionSection';
 import { VelocitySection } from '../velocity/VelocitySection';
+import { useIsRedacted } from '../../shared/ManagerDataContext';
+import { RedactedSection } from '../../shared/RedactedSection';
 
 function formatDate(date: Date): string {
   return new Date(date).toLocaleDateString('en-US', {
@@ -55,15 +57,25 @@ export function HistoryTab({
     [personId]
   ) ?? [];
 
+  const redacted = useIsRedacted(personId);
+
   return (
     <div className="space-y-8">
-      <VelocitySection person={person} />
+      <RedactedSection isRedacted={redacted} label="Promotion Velocity">
+        <VelocitySection person={person} />
+      </RedactedSection>
+      <RedactedSection isRedacted={redacted} label="Rewards History">
+        <RewardsSection personId={personId} rewards={rewards} />
+      </RedactedSection>
       <NotesSection personId={personId} notes={notes} />
       <WinsSection personId={personId} wins={wins} />
       <EngagementHistory moods={moods} />
-      <ConnectHistory personId={personId} reviews={reviews} />
-      <RewardsSection personId={personId} rewards={rewards} />
-      <TalentDiscussionSection personId={personId} entries={talentDiscussions} />
+      <RedactedSection isRedacted={redacted} label="Connect History">
+        <ConnectHistory personId={personId} reviews={reviews} />
+      </RedactedSection>
+      <RedactedSection isRedacted={redacted} label="Talent Discussion">
+        <TalentDiscussionSection personId={personId} entries={talentDiscussions} />
+      </RedactedSection>
     </div>
   );
 }
@@ -420,6 +432,7 @@ const REWARD_COLORS: Record<string, string> = {
   'equity-refresh': 'border-l-sage',
   'promotion': 'border-l-plum',
   'signing-bonus': 'border-l-gold',
+  'special-stock': 'border-l-sage',
 };
 
 const REWARD_TYPES: RewardType[] = [
@@ -428,6 +441,7 @@ const REWARD_TYPES: RewardType[] = [
   'spot-bonus',
   'equity-refresh',
   'signing-bonus',
+  'special-stock',
 ];
 
 const EVENT_SYMBOLS: Record<string, { label: string; color: string }> = {
@@ -435,6 +449,7 @@ const EVENT_SYMBOLS: Record<string, { label: string; color: string }> = {
   'spot-bonus': { label: 'Spot', color: '#BA860B' },
   'equity-refresh': { label: 'Equity', color: '#7B8F6E' },
   'signing-bonus': { label: 'Sign', color: '#C4A87C' },
+  'special-stock': { label: 'Stock', color: '#7B8F6E' },
 };
 
 function RewardsChart({

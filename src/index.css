@@ -1,10 +1,34 @@
 @import "tailwindcss";
 
+/* National Park variable font. Drop the file at public/fonts/NationalPark-VariableFont_wght.ttf
+   to activate; falls back to DM Serif / Bree Serif / Georgia until then. */
+@font-face {
+  font-family: 'National Park';
+  src: url('/fonts/NationalPark-VariableFont_wght.ttf') format('truetype-variations');
+  font-weight: 200 800;
+  font-display: swap;
+}
+
 @theme {
-  --font-sans: 'Outfit', system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-display: 'National Park', 'DM Serif Display', 'Bree Serif', Georgia, serif;
   --default-font-family: var(--font-sans);
 
+  /* Cascade palette (primary). */
+  --color-paper: #F8F4E8;
+  --color-paper-2: #F1ECDC;
+  --color-ink: #1F2A24;
+  --color-ink-2: #4A584F;
+  --color-moss: #3F5D4A;
+  --color-cedar: #6B4A2B;
+  --color-mist: #8FA39A;
+  --color-sky: #7A92A6;
+  --color-signal: #B8492A;
+  --color-rule: #C7BFAA;
+  --color-rule-2: #DCD4BE;
+
+  /* Existing palette (kept for unmigrated screens). */
   --color-cream: #F7F3ED;
   --color-cream-card: #EFEBE3;
   --color-walnut: #2C2418;
@@ -19,9 +43,276 @@
 
 body {
   margin: 0;
-  font-family: 'Outfit', system-ui, sans-serif;
-  background-color: #F7F3ED;
-  color: #2C2418;
+  font-family: 'Inter', system-ui, sans-serif;
+  background-color: var(--color-paper);
+  color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: 'cv11', 'ss01';
 }
+
+/* ---------- Cascade primitives ---------- */
+
+.cs-display {
+  font-family: var(--font-display);
+  letter-spacing: 0;
+}
+
+.cs-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: var(--color-ink-2);
+  font-feature-settings: 'tnum';
+}
+
+.cs-mono {
+  font-family: var(--font-mono);
+  font-feature-settings: 'tnum';
+}
+
+.cs-rule {
+  height: 1px;
+  background: var(--color-ink);
+  opacity: 0.18;
+}
+
+.cs-rule-soft {
+  height: 1px;
+  background: var(--color-rule-2);
+}
+
+.cs-card {
+  background: var(--color-paper);
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+}
+
+/* Chips: 11px, 1px border, 2px radius, 3px×9px padding. */
+.cs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 9px;
+  border-radius: 2px;
+  border: 1px solid var(--color-ink);
+  color: var(--color-ink);
+  background: var(--color-paper);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cs-chip-moss   { border-color: var(--color-moss);   color: var(--color-moss); }
+.cs-chip-cedar  { border-color: var(--color-cedar);  color: var(--color-cedar); }
+.cs-chip-mist   { border-color: var(--color-mist);   color: var(--color-ink-2); }
+.cs-chip-signal { border-color: var(--color-signal); color: var(--color-signal); background: rgba(184, 73, 42, 0.06); }
+.cs-chip-sky    { border-color: var(--color-sky);    color: var(--color-sky); }
+
+.cs-chip-active {
+  background: var(--color-ink);
+  color: var(--color-paper);
+  border-color: var(--color-ink);
+}
+
+/* Blaze glyph — leading marker for identity chips and bullets. */
+.cs-blaze {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-bottom: 9px solid var(--color-moss);
+}
+.cs-blaze-cedar  { border-bottom-color: var(--color-cedar); }
+.cs-blaze-signal { border-bottom-color: var(--color-signal); }
+.cs-blaze-mist   { border-bottom-color: var(--color-mist); }
+.cs-blaze-ink    { border-bottom-color: var(--color-ink); }
+
+/* Faux-rubber-stamp annotation. */
+.cs-stamp {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-moss);
+  border: 1.5px solid var(--color-moss);
+  background: rgba(63, 93, 74, 0.04);
+  padding: 2px 6px;
+  border-radius: 2px;
+  transform: rotate(-1.5deg);
+}
+
+/* Portrait — rounded square with ink border on paper-2 fill. Cascade builds
+ * depth from hairlines, not shadows; the avatar follows that rule. Size
+ * variants scale the border, radius, and display font so the treatment reads
+ * consistently from a 28px table avatar up to the 76px hero.
+ */
+.cs-portrait {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* default size: xl / hero (76px) */
+  width: 76px;
+  height: 76px;
+  border: 2px solid var(--color-ink);
+  border-radius: 6px;
+  background: var(--color-paper-2);
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-ink);
+  flex-shrink: 0;
+  overflow: hidden;
+  user-select: none;
+}
+.cs-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cs-portrait-xs {
+  width: 28px;
+  height: 28px;
+  border-width: 1px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+.cs-portrait-sm {
+  width: 36px;
+  height: 36px;
+  border-width: 1.5px;
+  border-radius: 4px;
+  font-size: 13px;
+}
+.cs-portrait-md {
+  width: 40px;
+  height: 40px;
+  border-width: 1.5px;
+  border-radius: 5px;
+  font-size: 15px;
+}
+.cs-portrait-lg {
+  width: 64px;
+  height: 64px;
+  border-width: 2px;
+  border-radius: 6px;
+  font-size: 22px;
+}
+/* Stretch — fills the cross-axis of its flex parent and stays square via
+ * aspect-ratio. Use when the surrounding text column should set the height. */
+.cs-portrait-stretch {
+  width: auto;
+  height: auto;
+  align-self: stretch;
+  aspect-ratio: 1 / 1;
+  border-width: 2px;
+  border-radius: 6px;
+  font-size: 26px;
+}
+
+/* Career-velocity meter. */
+.cs-meter {
+  position: relative;
+  height: 3px;
+  background: var(--color-rule-2);
+  border-radius: 2px;
+}
+.cs-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--color-moss);
+  border-radius: 2px;
+}
+.cs-meter > i {
+  position: absolute;
+  top: -3px;
+  width: 1px;
+  height: 9px;
+  background: var(--color-ink);
+  opacity: 0.5;
+  transform: translateX(-0.5px);
+}
+
+/* Follow-up checkbox — sharp 16px square, no pill radius. */
+.cs-follow-box {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--color-ink);
+  border-radius: 2px;
+  background: transparent;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.cs-follow-box.done {
+  background: var(--color-moss);
+  border-color: var(--color-moss);
+}
+.cs-follow-box.done::after {
+  content: '';
+  width: 9px;
+  height: 5px;
+  border-left: 2px solid var(--color-paper);
+  border-bottom: 2px solid var(--color-paper);
+  transform: rotate(-45deg) translate(1px, -1px);
+}
+
+/* Manager's-note pull quote. */
+.cs-pullquote {
+  border-left: 3px solid var(--color-signal);
+  padding: 4px 0 4px 16px;
+}
+.cs-pullquote-body {
+  font-style: italic;
+  font-size: 14px;
+  color: var(--color-ink);
+}
+
+/* Topo watermark layer. */
+.cs-topo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.32;
+  mix-blend-mode: multiply;
+}
+
+/* Sidebar nav row. */
+.cs-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 14px;
+  font-size: 13px;
+  color: rgba(248, 244, 232, 0.7);
+  border-radius: 3px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.cs-nav-item:hover {
+  background: rgba(248, 244, 232, 0.06);
+  color: var(--color-paper);
+}
+.cs-nav-item.active {
+  background: rgba(248, 244, 232, 0.1);
+  color: var(--color-paper);
+  font-weight: 500;
+}
+/* Saved-tick transient indicator. */
+.cs-saved-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--color-moss);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.cs-saved-tick.visible { opacity: 1; }

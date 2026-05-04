@@ -102,12 +102,20 @@ export function PersonView() {
             History
           </button>
           {!isDeparted && (
-            <button
-              onClick={() => setShowDeparture(true)}
-              className="ml-auto pb-2.5 text-xs text-warm-gray/50 hover:text-terracotta transition-colors"
-            >
-              Remove from Team
-            </button>
+            <div className="ml-auto flex items-center gap-4 pb-2.5">
+              <Link
+                to={`/person/${person.id}/capture`}
+                className="rounded bg-walnut px-3 py-1 text-xs font-medium text-cream hover:bg-walnut/90 transition-colors"
+              >
+                Capture
+              </Link>
+              <button
+                onClick={() => setShowDeparture(true)}
+                className="text-xs text-warm-gray/50 hover:text-terracotta transition-colors"
+              >
+                Remove from Team
+              </button>
+            </div>
           )}
         </nav>
       </div>

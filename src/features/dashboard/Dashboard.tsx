@@ -7,6 +7,7 @@ import { StatsBar } from './StatsBar';
 import { EngagementDistribution } from './EngagementDistribution';
 import { NeedsAttention } from './NeedsAttention';
 import { UpcomingThisWeek } from './UpcomingThisWeek';
+import { useManagerDataSettings } from '../../shared/ManagerDataContext';
 
 export function Dashboard() {
   const people = useActivePeople();
@@ -39,21 +40,26 @@ export function Dashboard() {
   const openFollowUps = allFollowUps.filter((f) => !f.done);
 
   // Upcoming meetings (next 7 days)
-  const now = new Date();
-  const sevenDaysOut = new Date();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const sevenDaysOut = new Date(today);
   sevenDaysOut.setDate(sevenDaysOut.getDate() + 7);
 
   const upcoming = people
     .filter(
-      (p) =>
-        p.nextMeeting &&
-        new Date(p.nextMeeting) >= now &&
-        new Date(p.nextMeeting) <= sevenDaysOut
+      (p) => {
+        if (!p.nextMeeting) return false;
+        const meetDate = new Date(p.nextMeeting);
+        meetDate.setHours(0, 0, 0, 0);
+        return meetDate >= today && meetDate <= sevenDaysOut;
+      }
     )
     .sort(
       (a, b) =>
         new Date(a.nextMeeting!).getTime() - new Date(b.nextMeeting!).getTime()
     );
+
+  const { hideManagerData, managerIds } = useManagerDataSettings();
 
   // Velocity for each person
   const velocities = new Map<number, VelocityResult>();
@@ -64,16 +70,19 @@ export function Dashboard() {
   // Needs attention: declining mood, overdue, or velocity stalled/approaching
   const needsAttention = people.filter((p) => {
     const mood = latestMoods.get(p.id!);
-    if (mood && mood.score <= 2) return true;
+    if (mood && mood.score <= 1) return true;
     if (!p.nextMeeting && p.lastMeeting) {
       const daysSince = Math.floor(
         (Date.now() - new Date(p.lastMeeting).getTime()) / (1000 * 60 * 60 * 24)
       );
       if (daysSince > 180) return true;
     }
-    const v = velocities.get(p.id!);
-    if (v?.classification === 'stalled') return true;
-    if (v?.classification === 'approaching' && v.orgAvgMonths && v.currentIntervalMonths !== null && v.currentIntervalMonths > v.orgAvgMonths) return true;
+    const isManager = hideManagerData && managerIds.has(p.id!);
+    if (!isManager) {
+      const v = velocities.get(p.id!);
+      if (v?.classification === 'stalled') return true;
+      if (v?.classification === 'approaching' && v.orgAvgMonths && v.currentIntervalMonths !== null && v.currentIntervalMonths > v.orgAvgMonths) return true;
+    }
     return false;
   });
 

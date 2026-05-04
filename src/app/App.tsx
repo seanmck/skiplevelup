@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { routes } from './routes';
 import { seedDatabase } from '../db/seed';
 import { runMigrations } from '../db/migrations';
+import { ManagerDataProvider } from '../shared/ManagerDataContext';
 
 const router = createBrowserRouter(routes);
 
@@ -11,5 +12,9 @@ export default function App() {
     seedDatabase().then(() => runMigrations());
   }, []);
 
-  return <RouterProvider router={router} />;
+  return (
+    <ManagerDataProvider>
+      <RouterProvider router={router} />
+    </ManagerDataProvider>
+  );
 }

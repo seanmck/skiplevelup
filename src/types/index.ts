@@ -40,7 +40,8 @@ export type RewardType =
   | 'perf-rating'
   | 'equity-refresh'
   | 'promotion'
-  | 'signing-bonus';
+  | 'signing-bonus'
+  | 'special-stock';
 
 export type RelationshipType = 'direct' | 'skip-level' | 'dotted-line';
 
@@ -111,6 +112,7 @@ export interface FollowUp {
   done: boolean;
   owner: FollowUpOwner;
   date: Date;
+  cycle?: string;
 }
 
 export interface Win {
@@ -150,6 +152,7 @@ export interface TalentDiscussion {
   id?: number;
   personId: number;
   date: Date;
+  cycle?: string;
   retentionRisk?: RetentionRisk;
   talentCategory?: TalentCategory;
   promoTimeline?: string;

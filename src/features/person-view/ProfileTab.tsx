@@ -3,7 +3,9 @@ import type { Person, RetentionRisk } from '../../types';
 import { updatePerson, useActivePeople } from '../../db/hooks/usePeople';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
-import { calculateVelocity, classificationLabel, classificationBgColor } from '../velocity/calculateVelocity';
+import { calculateVelocity, classificationLabel, classificationBgColor, classificationTooltip } from '../velocity/calculateVelocity';
+import { useIsRedacted } from '../../shared/ManagerDataContext';
+import { RedactedSection } from '../../shared/RedactedSection';
 
 function EditableField({
   label,
@@ -87,6 +89,75 @@ function EditableField({
           <span className="text-walnut">{value}</span>
         ) : (
           <span className="italic text-warm-gray/40">Click to add...</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EditableManager({
+  currentManagerId,
+  candidates,
+  onSave,
+}: {
+  currentManagerId: number | undefined;
+  candidates: Person[];
+  onSave: (next: number | undefined) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const current = candidates.find((p) => p.id === currentManagerId);
+
+  function handleChange(value: string) {
+    const next = value === '' ? undefined : Number(value);
+    onSave(next);
+    setEditing(false);
+  }
+
+  if (editing) {
+    return (
+      <div>
+        <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
+          Manager
+        </label>
+        <select
+          value={currentManagerId ?? ''}
+          onChange={(e) => handleChange(e.target.value)}
+          className="w-full rounded border border-border bg-cream px-3 py-2 text-sm text-walnut focus:border-gold focus:outline-none"
+          autoFocus
+        >
+          <option value="">No manager</option>
+          {candidates.map((p) => (
+            <option key={p.id} value={p.id}>{p.name}{p.role ? ` — ${p.role}` : ''}</option>
+          ))}
+        </select>
+        <div className="mt-2 flex gap-2">
+          <button
+            onClick={() => setEditing(false)}
+            className="rounded border border-border px-3 py-1 text-xs font-medium text-walnut hover:border-gold"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
+        Manager
+      </label>
+      <div
+        onClick={() => setEditing(true)}
+        className="min-h-[2rem] cursor-pointer rounded border border-transparent px-3 py-2 text-sm transition-colors hover:border-border hover:bg-cream-card"
+      >
+        {current ? (
+          <span className="text-walnut">
+            {current.name}
+            {current.role && <span className="text-warm-gray"> · {current.role}</span>}
+          </span>
+        ) : (
+          <span className="italic text-warm-gray/40">Click to set...</span>
         )}
       </div>
     </div>
@@ -178,9 +249,16 @@ function EditablePriorities({
 
 export function ProfileTab({ person }: { person: Person }) {
   const personId = person.id!;
+  const redacted = useIsRedacted(personId);
   const allPeople = useActivePeople();
   const allRewards = useLiveQuery(() => db.rewards.toArray()) ?? [];
   const velocity = calculateVelocity(person, allPeople, allRewards);
+
+  // Anyone but this person can be a manager. Sorted alphabetically for the picker.
+  const managerCandidates = allPeople
+    .filter((p) => p.id !== personId)
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   function save(field: keyof Person, value: string | string[]) {
     updatePerson(personId, { [field]: value });
@@ -235,6 +313,13 @@ export function ProfileTab({ person }: { person: Person }) {
             value={person.email ?? ''}
             onSave={(v) => save('email', v)}
           />
+          <EditableManager
+            currentManagerId={person.managerId}
+            candidates={managerCandidates}
+            onSave={(next) =>
+              updatePerson(personId, { managerId: next })
+            }
+          />
           <EditableField
             label="Manager Note"
             value={person.managerNote ?? ''}
@@ -253,40 +338,45 @@ export function ProfileTab({ person }: { person: Person }) {
       </section>
 
       {/* Level & Tenure Stats */}
-      <section>
-        <div className="mb-4 flex items-center gap-3">
-          <h3 className="text-sm font-semibold text-walnut">Level & Tenure</h3>
-          {velocity.classification && (
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide ${classificationBgColor(velocity.classification)}`}>
-              {classificationLabel(velocity.classification)}
-            </span>
-          )}
-        </div>
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-          <StatBlock
-            label="Current Level"
-            value={person.level ?? '—'}
-          />
-          <StatBlock
-            label="Time in Level"
-            value={person.levelSince ? formatDuration(person.levelSince) : '—'}
-            alert={person.levelSince ? monthsSince(person.levelSince) >= 24 : false}
-          />
-          <StatBlock
-            label="Org Tenure"
-            value={person.since ? formatDuration(person.since) : '—'}
-          />
-          <RetentionRiskSelect
-            value={person.retentionRisk}
-            onChange={(v) => updatePerson(personId, { retentionRisk: v })}
-          />
-          <MonthStatBlock
-            label="Projected Promo"
-            value={person.promoTimeline ?? ''}
-            onSave={(v) => updatePerson(personId, { promoTimeline: v || undefined })}
-          />
-        </div>
-      </section>
+      <RedactedSection isRedacted={redacted} label="Level & Tenure">
+        <section>
+          <div className="mb-4 flex items-center gap-3">
+            <h3 className="text-sm font-semibold text-walnut">Level & Tenure</h3>
+            {velocity.classification && (
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide cursor-help ${classificationBgColor(velocity.classification)}`}
+                title={classificationTooltip(velocity.classification)}
+              >
+                {classificationLabel(velocity.classification)}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+            <StatBlock
+              label="Current Level"
+              value={person.level ?? '—'}
+            />
+            <StatBlock
+              label="Time in Level"
+              value={person.levelSince ? formatDuration(person.levelSince) : '—'}
+              alert={person.levelSince ? monthsSince(person.levelSince) >= 24 : false}
+            />
+            <StatBlock
+              label="Org Tenure"
+              value={person.since ? formatDuration(person.since) : '—'}
+            />
+            <RetentionRiskSelect
+              value={person.retentionRisk}
+              onChange={(v) => updatePerson(personId, { retentionRisk: v })}
+            />
+            <MonthStatBlock
+              label="Projected Promo"
+              value={person.promoTimeline ?? ''}
+              onSave={(v) => updatePerson(personId, { promoTimeline: v || undefined })}
+            />
+          </div>
+        </section>
+      </RedactedSection>
 
     </div>
   );

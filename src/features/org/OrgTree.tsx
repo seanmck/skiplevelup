@@ -1,18 +1,15 @@
-import { useState, useMemo } from 'react';
 import { Link } from 'react-router';
-import { useActivePeople } from '../../db/hooks/usePeople';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../../db/database';
 import type { Person, Mood } from '../../types';
 import { MoodDot } from '../../shared/MoodBadge';
 import { Avatar } from '../../shared/Avatar';
+import { useIsRedacted } from '../../shared/ManagerDataContext';
 
-interface TreeNode {
+export interface TreeNode {
   person: Person;
   children: TreeNode[];
 }
 
-function buildTree(people: Person[]): TreeNode[] {
+export function buildTree(people: Person[]): TreeNode[] {
   const byId = new Map<number, Person>();
   for (const p of people) {
     if (p.id) byId.set(p.id, p);
@@ -48,7 +45,7 @@ function countDescendants(node: TreeNode): number {
   return count;
 }
 
-function collectAllIds(nodes: TreeNode[]): Set<number> {
+export function collectAllIds(nodes: TreeNode[]): Set<number> {
   const ids = new Set<number>();
   function walk(node: TreeNode) {
     if (node.person.id && node.children.length > 0) {
@@ -60,7 +57,7 @@ function collectAllIds(nodes: TreeNode[]): Set<number> {
   return ids;
 }
 
-function collectIdsAtDepth(nodes: TreeNode[], maxDepth: number): Set<number> {
+export function collectIdsAtDepth(nodes: TreeNode[], maxDepth: number): Set<number> {
   const ids = new Set<number>();
   function walk(node: TreeNode, depth: number) {
     if (node.person.id && node.children.length > 0 && depth < maxDepth) {
@@ -72,90 +69,37 @@ function collectIdsAtDepth(nodes: TreeNode[], maxDepth: number): Set<number> {
   return ids;
 }
 
-export function OrgTree() {
-  const people = useActivePeople();
-  const allMoods = useLiveQuery(() => db.moods.toArray()) ?? [];
-
-  const latestMoods = new Map<number, Mood>();
-  for (const mood of allMoods) {
-    const existing = latestMoods.get(mood.personId);
-    if (!existing || new Date(mood.date) > new Date(existing.date)) {
-      latestMoods.set(mood.personId, mood);
-    }
-  }
-
-  const roots = useMemo(() => buildTree(people), [people]);
-
-  const defaultExpanded = useMemo(() => collectIdsAtDepth(roots, 2), [roots]);
-  const [expanded, setExpanded] = useState<Set<number>>(defaultExpanded);
-
-  function toggleNode(id: number) {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  }
-
-  function expandAll() {
-    setExpanded(collectAllIds(roots));
-  }
-
-  function collapseAll() {
-    setExpanded(new Set());
-  }
-
-  if (people.length === 0) {
+export function OrgTreeBody({
+  roots,
+  latestMoods,
+  expanded,
+  onToggle,
+}: {
+  roots: TreeNode[];
+  latestMoods: Map<number, Mood>;
+  expanded: Set<number>;
+  onToggle: (id: number) => void;
+}) {
+  if (roots.length === 0) {
     return (
-      <div>
-        <h1 className="mb-8 text-3xl font-bold text-walnut">Org Structure</h1>
-        <div className="rounded-lg border border-dashed border-border p-16 text-center italic text-warm-gray">
-          No people yet. Import your team first.
-        </div>
+      <div className="rounded-lg border border-dashed border-border p-16 text-center italic text-warm-gray">
+        No people yet. Import your team first.
       </div>
     );
   }
 
   return (
-    <div>
-      <div className="mb-8 flex items-end justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-walnut">Org Structure</h1>
-          <p className="mt-1 text-sm text-warm-gray">
-            {people.length} people &middot; {roots.length} top-level
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            onClick={expandAll}
-            className="rounded border border-border bg-cream-card px-3 py-1.5 text-xs font-medium text-walnut hover:border-gold transition-colors"
-          >
-            Expand All
-          </button>
-          <button
-            onClick={collapseAll}
-            className="rounded border border-border bg-cream-card px-3 py-1.5 text-xs font-medium text-walnut hover:border-gold transition-colors"
-          >
-            Collapse All
-          </button>
-        </div>
-      </div>
-      <div className="space-y-1">
-        {roots.map((node) => (
-          <OrgNode
-            key={node.person.id}
-            node={node}
-            depth={0}
-            latestMoods={latestMoods}
-            expanded={expanded}
-            onToggle={toggleNode}
-          />
-        ))}
-      </div>
+    <div className="space-y-1">
+      {roots.map((node) => (
+        <OrgNode
+          key={node.person.id}
+          node={node}
+          depth={0}
+          latestMoods={latestMoods}
+          expanded={expanded}
+          onToggle={onToggle}
+        />
+      ))}
     </div>
   );
 }
@@ -177,6 +121,7 @@ function OrgNode({
   const isExpanded = expanded.has(node.person.id!);
   const descendantCount = countDescendants(node);
   const mood = latestMoods.get(node.person.id!);
+  const redacted = useIsRedacted(node.person.id);
 
   return (
     <div>
@@ -207,7 +152,7 @@ function OrgNode({
               {node.person.name}
             </span>
             {mood && <MoodDot score={mood.score} />}
-            {node.person.level && (
+            {node.person.level && !redacted && (
               <span className="rounded border border-border bg-cream px-1.5 py-0.5 font-mono text-[10px] text-walnut">
                 {node.person.level}
               </span>

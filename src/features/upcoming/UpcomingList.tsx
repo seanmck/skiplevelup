@@ -34,9 +34,15 @@ export function UpcomingList() {
     }
   }
 
-  const now = new Date();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
   const upcoming = people
-    .filter((p) => p.nextMeeting && new Date(p.nextMeeting) >= now)
+    .filter((p) => {
+      if (!p.nextMeeting) return false;
+      const meetDate = new Date(p.nextMeeting);
+      meetDate.setHours(0, 0, 0, 0);
+      return meetDate >= today;
+    })
     .sort(
       (a, b) =>
         new Date(a.nextMeeting!).getTime() - new Date(b.nextMeeting!).getTime()
@@ -44,12 +50,7 @@ export function UpcomingList() {
 
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-walnut">Upcoming</h1>
-        <p className="mt-1 text-sm text-warm-gray">
-          {upcoming.length} meetings scheduled
-        </p>
-      </div>
+      <p className="mb-4 text-sm text-warm-gray">{upcoming.length} meetings scheduled</p>
 
       {upcoming.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-16 text-center italic text-warm-gray">

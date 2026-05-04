@@ -1,0 +1,48 @@
+import { useState } from 'react';
+import { ImportFlow } from '../import/ImportFlow';
+import { TalentDiscussionPage } from '../talent-discussion/TalentDiscussionPage';
+import { BackupPanel } from '../backup/BackupPanel';
+
+type SettingsTab = 'import' | 'talent' | 'backup';
+
+const tabs: { key: SettingsTab; label: string }[] = [
+  { key: 'import', label: 'Import People' },
+  { key: 'talent', label: 'Talent Discussion' },
+  { key: 'backup', label: 'Backup & Restore' },
+];
+
+export function SettingsPage() {
+  const [tab, setTab] = useState<SettingsTab>('import');
+
+  return (
+    <div>
+      <div className="mb-8">
+        <h1 className="text-3xl font-bold text-walnut">Settings</h1>
+      </div>
+
+      <div className="mb-8 border-b border-border">
+        <nav className="flex gap-8">
+          {tabs.map((t) => (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={`pb-2.5 text-sm font-medium transition-colors ${
+                tab === t.key
+                  ? 'border-b-2 border-walnut text-walnut'
+                  : 'text-warm-gray hover:text-walnut'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+      </div>
+
+      <div className="rounded-lg border border-border bg-cream-card p-6">
+        {tab === 'import' && <ImportFlow inline />}
+        {tab === 'talent' && <TalentDiscussionPage hideHeader />}
+        {tab === 'backup' && <BackupPanel inline />}
+      </div>
+    </div>
+  );
+}

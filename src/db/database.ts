@@ -37,6 +37,10 @@ export class SkipLevelDB extends Dexie {
     this.version(2).stores({
       talentDiscussions: '++id, personId, date',
     });
+    this.version(3).stores({
+      talentDiscussions: '++id, personId, date, cycle',
+      followUps: '++id, personId, done, date, cycle',
+    });
   }
 }
 

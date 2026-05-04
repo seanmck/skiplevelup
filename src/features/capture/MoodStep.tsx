@@ -16,7 +16,7 @@ export function MoodStep({
         Rate their overall mood and energy during the meeting
       </p>
       <div className="flex justify-center gap-5">
-        {[1, 2, 3, 4, 5].map((score) => {
+        {[1, 2, 3].map((score) => {
           const config = MOOD_CONFIG[score];
           return (
             <button

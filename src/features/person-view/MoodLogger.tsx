@@ -12,7 +12,7 @@ export function MoodLogger({ personId }: { personId: number }) {
         Quick Mood Log
       </h3>
       <div className="flex gap-3">
-        {[1, 2, 3, 4, 5].map((score) => {
+        {[1, 2, 3].map((score) => {
           const config = MOOD_CONFIG[score];
           return (
             <button

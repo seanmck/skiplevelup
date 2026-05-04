@@ -3,20 +3,26 @@ import { MOOD_CONFIG } from '../../shared/MoodBadge';
 
 const BAR_COLORS: Record<number, string> = {
   1: '#B85A46',
-  2: '#BA860B',
-  3: '#C4A87C',
-  4: '#7B8F6E',
-  5: '#7B8F6E',
+  2: '#C4A87C',
+  3: '#7B8F6E',
 };
+
+function normalizeScore(score: number): number {
+  if (score <= 1) return 1;
+  if (score >= 4) return 3;
+  if (score === 2) return 1;
+  return 2; // score 3
+}
 
 export function EngagementDistribution({
   latestMoods,
 }: {
   latestMoods: Map<number, Mood>;
 }) {
-  const counts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  const counts: Record<number, number> = { 1: 0, 2: 0, 3: 0 };
   for (const mood of latestMoods.values()) {
-    counts[mood.score] = (counts[mood.score] ?? 0) + 1;
+    const normalized = normalizeScore(mood.score);
+    counts[normalized] = (counts[normalized] ?? 0) + 1;
   }
 
   const maxCount = Math.max(...Object.values(counts), 1);
@@ -33,7 +39,7 @@ export function EngagementDistribution({
         </span>
       </h2>
       <div className="flex items-end gap-6">
-          {[1, 2, 3, 4, 5].map((score) => {
+          {[1, 2, 3].map((score) => {
             const count = counts[score];
             const heightPct = maxCount > 0 ? (count / maxCount) * 100 : 0;
             return (

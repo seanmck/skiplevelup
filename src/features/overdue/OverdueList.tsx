@@ -73,12 +73,7 @@ export function OverdueList() {
 
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-walnut">Overdue</h1>
-        <p className="mt-1 text-sm text-warm-gray">
-          {overdue.length} people overdue or never met
-        </p>
-      </div>
+      <p className="mb-4 text-sm text-warm-gray">{overdue.length} people overdue or never met</p>
 
       {overdue.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-16 text-center italic text-warm-gray">

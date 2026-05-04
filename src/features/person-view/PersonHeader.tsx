@@ -1,15 +1,8 @@
 import { useRef, useEffect } from 'react';
 import type { Person } from '../../types';
 import { updatePerson } from '../../db/hooks/usePeople';
-
-function getInitials(name: string): string {
-  return name
-    .split(' ')
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2);
-}
+import { useIsRedacted } from '../../shared/ManagerDataContext';
+import { Avatar } from '../../shared/Avatar';
 
 function formatDate(date: Date | null | undefined): string {
   if (!date) return 'Not set';
@@ -62,6 +55,7 @@ export function PersonHeader({
   person: Person;
   managerName?: string;
 }) {
+  const redacted = useIsRedacted(person.id);
   const dateRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -106,26 +100,13 @@ export function PersonHeader({
 
   return (
     <div className="flex items-start gap-5">
-      <div
+      <Avatar
+        name={person.name}
+        photo={person.photo}
+        size="lg"
         onClick={() => fileRef.current?.click()}
-        className="group relative flex h-16 w-16 flex-shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full bg-walnut text-xl font-semibold text-cream"
-        title="Click to upload photo, or paste from clipboard"
-      >
-        {person.photo ? (
-          <img
-            src={person.photo}
-            alt={person.name}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          getInitials(person.name)
-        )}
-        <div className="absolute inset-0 flex items-center justify-center bg-walnut/60 opacity-0 group-hover:opacity-100 transition-opacity">
-          <span className="text-[10px] text-cream">
-            {person.photo ? 'Change' : 'Add photo'}
-          </span>
-        </div>
-      </div>
+        hoverLabel={person.photo ? 'Change' : 'Add photo'}
+      />
       <input
         ref={fileRef}
         type="file"
@@ -136,12 +117,12 @@ export function PersonHeader({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-3">
           <h1 className="text-2xl font-bold text-walnut">{person.name}</h1>
-          {person.level && (
+          {person.level && !redacted && (
             <span className="rounded border border-border bg-cream px-2 py-0.5 font-mono text-xs text-walnut">
               {person.level}
             </span>
           )}
-          {person.careerStage && (
+          {person.careerStage && !redacted && (
             <span className="rounded border border-border bg-cream px-2 py-0.5 font-mono text-xs text-walnut">
               {person.careerStage}
             </span>
@@ -158,7 +139,7 @@ export function PersonHeader({
         </p>
         <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 font-mono text-xs text-warm-gray">
           {person.since && <span>Tenure: {tenure(person.since)}</span>}
-          {person.levelSince && <span>In level: {tenure(person.levelSince)}</span>}
+          {person.levelSince && !redacted && <span>In level: {tenure(person.levelSince)}</span>}
           {managerName && <span>Reports to: {managerName}</span>}
           <span>
             Last met: {formatDate(person.lastMeeting)}

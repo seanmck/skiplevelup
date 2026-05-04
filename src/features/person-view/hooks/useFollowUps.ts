@@ -23,7 +23,7 @@ export function useFollowUps(personId: number | undefined) {
     }
   }
 
-  async function addFollowUp(text: string, owner: FollowUpOwner) {
+  async function addFollowUp(text: string, owner: FollowUpOwner, cycle?: string) {
     if (!personId) return;
     await db.followUps.add({
       personId,
@@ -31,6 +31,7 @@ export function useFollowUps(personId: number | undefined) {
       done: false,
       owner,
       date: new Date(),
+      cycle,
     });
   }
 

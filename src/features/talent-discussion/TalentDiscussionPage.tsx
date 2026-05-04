@@ -2,7 +2,13 @@ import { useState } from 'react';
 import { parseTsv } from './parseTsv';
 import { mapTalentRow, type MappedTalentRow } from './mapTalentRow';
 import { db } from '../../db/database';
-import type { Person } from '../../types';
+import { upsertCycleTalentDiscussion } from '../../db/hooks/useTalentDiscussionsForCycle';
+import {
+  getActiveCycleSync,
+  currentReviewCycle,
+  listReviewCycleOptions,
+} from './useActiveCycle';
+import type { Person, TalentDiscussion } from '../../types';
 
 type Step = 'setup' | 'preview' | 'done';
 
@@ -12,19 +18,46 @@ interface MatchedRow {
   ambiguous: boolean;
 }
 
-function currentMonthValue(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+type DiscussionFields = Omit<TalentDiscussion, 'id' | 'personId' | 'date' | 'cycle'>;
+
+/** Drop undefined or empty-string keys so blanks don't overwrite prior imports. */
+function definedFieldsOnly(row: DiscussionFields): Partial<DiscussionFields> {
+  const out: Partial<DiscussionFields> = {};
+  for (const [k, v] of Object.entries(row) as [keyof DiscussionFields, unknown][]) {
+    if (v !== undefined && v !== '') {
+      (out as Record<string, unknown>)[k as string] = v;
+    }
+  }
+  return out;
 }
 
-export function TalentDiscussionPage() {
+/** Numeric ordinal for FY##Q[24] labels — for comparing/sorting cycles. */
+function cycleOrdinal(c: string): number {
+  const m = c.match(/^FY(\d{2})Q([24])$/);
+  if (!m) return Number.NEGATIVE_INFINITY;
+  return parseInt(m[1], 10) * 10 + parseInt(m[2], 10);
+}
+
+export function TalentDiscussionPage({ hideHeader }: { hideHeader?: boolean } = {}) {
   const [step, setStep] = useState<Step>('setup');
-  const [month, setMonth] = useState(currentMonthValue);
+  const [cycle, setCycle] = useState<string>(() => {
+    const active = getActiveCycleSync();
+    const cap = currentReviewCycle();
+    return cycleOrdinal(active) > cycleOrdinal(cap) ? cap : active;
+  });
   const [pasteText, setPasteText] = useState('');
   const [matched, setMatched] = useState<MatchedRow[]>([]);
-  const [importedCount, setImportedCount] = useState(0);
+  const [createdCount, setCreatedCount] = useState(0);
+  const [updatedCount, setUpdatedCount] = useState(0);
   const [skippedCount, setSkippedCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
+
+  // Imports are always for cycles that have happened or are happening now —
+  // never future cycles, since there's no data to merge into yet.
+  const currentCap = cycleOrdinal(currentReviewCycle());
+  const cycleOptions = listReviewCycleOptions(cycle).filter(
+    (c) => cycleOrdinal(c) <= currentCap,
+  );
 
   async function handleParse() {
     if (!pasteText.trim()) {
@@ -45,7 +78,6 @@ export function TalentDiscussionPage() {
         return;
       }
 
-      // Match to existing people
       const people = await db.people.toArray();
       const nameMap = new Map<string, Person[]>();
       for (const p of people) {
@@ -75,9 +107,9 @@ export function TalentDiscussionPage() {
   }
 
   async function handleImport() {
-    const [y, m] = month.split('-').map(Number);
-    const discussionDate = new Date(y, m - 1, 1);
     const importable = matched.filter((r) => r.person !== null);
+    let created = 0;
+    let updated = 0;
 
     for (const { row, person } of importable) {
       const personId = person!.id!;
@@ -85,24 +117,25 @@ export function TalentDiscussionPage() {
       if (row.email && !person!.email) {
         await db.people.update(personId, { email: row.email, updatedAt: new Date() });
       }
-
       if (row.retentionRisk) {
         await db.people.update(personId, { retentionRisk: row.retentionRisk, updatedAt: new Date() });
       }
       if (row.discussion.promoTimeline) {
         await db.people.update(personId, { promoTimeline: row.discussion.promoTimeline, updatedAt: new Date() });
       }
+
+      const patch: Partial<TalentDiscussion> = {
+        ...definedFieldsOnly(row.discussion),
+        date: new Date(),
+      };
+
+      const result = await upsertCycleTalentDiscussion(personId, cycle, patch);
+      if (result.created) created++;
+      else updated++;
     }
 
-    await db.talentDiscussions.bulkAdd(
-      importable.map(({ row, person }) => ({
-        personId: person!.id!,
-        date: discussionDate,
-        ...row.discussion,
-      }))
-    );
-
-    setImportedCount(importable.length);
+    setCreatedCount(created);
+    setUpdatedCount(updated);
     setSkippedCount(matched.length - importable.length);
     setStep('done');
   }
@@ -112,25 +145,32 @@ export function TalentDiscussionPage() {
 
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-walnut">Talent Discussion</h1>
-        <p className="mt-1 text-sm text-warm-gray">
-          Import talent discussion notes by pasting from Excel.
-        </p>
-      </div>
+      {!hideHeader && (
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-walnut">Talent Discussion</h1>
+          <p className="mt-1 text-sm text-warm-gray">
+            Import talent discussion notes by pasting from Excel. Multiple imports
+            into the same cycle merge per person — blank cells leave existing
+            values alone.
+          </p>
+        </div>
+      )}
 
       {step === 'setup' && (
         <div>
           <div className="mb-5 max-w-xs">
             <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
-              Discussion Month
+              Review Cycle
             </label>
-            <input
-              type="month"
-              value={month}
-              onChange={(e) => setMonth(e.target.value)}
+            <select
+              value={cycle}
+              onChange={(e) => setCycle(e.target.value)}
               className="rounded border border-border bg-cream-card px-3 py-2 font-mono text-sm text-walnut focus:border-gold focus:outline-none"
-            />
+            >
+              {cycleOptions.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
           </div>
 
           <div className="mb-4">
@@ -164,6 +204,7 @@ export function TalentDiscussionPage() {
       {step === 'preview' && (
         <>
           <p className="mb-4 text-sm text-warm-gray">
+            Importing into <span className="font-mono text-walnut">{cycle}</span>.{' '}
             {matchedCount} of {matched.length} people matched.
             {unmatchedRows.length > 0 && (
               <span className="text-terracotta">
@@ -237,7 +278,8 @@ export function TalentDiscussionPage() {
       {step === 'done' && (
         <div>
           <p className="mb-2 text-sm text-sage">
-            Imported {importedCount} talent discussion entries.
+            Imported into <span className="font-mono">{cycle}</span>:{' '}
+            {createdCount} new, {updatedCount} merged into existing.
           </p>
           {skippedCount > 0 && (
             <p className="mb-4 text-sm text-warm-gray">

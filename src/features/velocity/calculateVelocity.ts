@@ -12,6 +12,18 @@ export interface VelocityResult {
   currentLevel: string | null;
 }
 
+/**
+ * Infer the level before a promotion target by decrementing the trailing number.
+ * e.g. "L63" → "L62", "IC5" → "IC4". Returns null if the pattern doesn't match.
+ */
+function inferPriorLevel(level: string): string | null {
+  const match = level.match(/^(.+?)(\d+)$/);
+  if (!match) return null;
+  const num = parseInt(match[2], 10);
+  if (num <= 0) return null;
+  return `${match[1]}${num - 1}`;
+}
+
 function monthsBetween(a: Date, b: Date): number {
   const da = new Date(a);
   const db = new Date(b);
@@ -125,8 +137,7 @@ export function calculateVelocity(person: Person, allPeople: Person[], allReward
   // promo TO currentLevel, the time they spent at currentLevel is:
   //   - If they have a subsequent promo: date of next promo - date of this promo
   //   - Otherwise: they're still at this level (excluded from average)
-  let orgTotal = 0;
-  let orgCount = 0;
+  const orgDurations: number[] = [];
 
   if (currentLevel) {
     for (const p of allPeople) {
@@ -139,21 +150,34 @@ export function calculateVelocity(person: Person, allPeople: Person[], allReward
         if (pRewards[i].note === currentLevel && i < pRewards.length - 1) {
           // This person entered currentLevel at pRewards[i].date and left at pRewards[i+1].date
           const duration = monthsBetween(new Date(pRewards[i].date), new Date(pRewards[i + 1].date));
-          orgTotal += duration;
-          orgCount++;
+          orgDurations.push(duration);
         }
       }
 
       // Also count people who were at currentLevel from hire (no promo TO it)
-      // and then got promoted away: first promo's level != currentLevel but person was at currentLevel
-      if (pRewards.length > 0 && !pRewards.some((r) => r.note === currentLevel)) {
-        // Check if person's original level (before any promos) was currentLevel
-        // We can't know their original level from rewards alone, so skip this case
+      // and then got promoted away. Infer their hire level from the first promo target:
+      // if first promo is to "L63", they were likely at "L62" before.
+      if (pRewards.length > 0 && !pRewards.some((r) => r.note === currentLevel) && p.since) {
+        const firstNote = pRewards[0].note!;
+        const inferred = inferPriorLevel(firstNote);
+        if (inferred === currentLevel) {
+          const duration = monthsBetween(new Date(p.since), new Date(pRewards[0].date));
+          if (duration > 0) {
+            orgDurations.push(duration);
+          }
+        }
       }
     }
   }
 
-  const orgAvgMonths = orgCount >= 3 ? Math.round(orgTotal / orgCount) : null;
+  const orgCount = orgDurations.length;
+  const orgAvgMonths = orgCount >= 3
+    ? (() => {
+        const sorted = [...orgDurations].sort((a, b) => a - b);
+        const mid = Math.floor(sorted.length / 2);
+        return sorted.length % 2 !== 0 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+      })()
+    : null;
   const ratioToOrgAvg =
     orgAvgMonths && orgAvgMonths > 0 && currentIntervalMonths !== null
       ? Math.round((currentIntervalMonths / orgAvgMonths) * 10) / 10
@@ -208,8 +232,17 @@ export function classificationLabel(c: VelocityClassification): string {
   switch (c) {
     case 'accelerating': return 'Accelerating';
     case 'new-in-level': return 'New in level';
-    case 'approaching': return 'Approaching';
+    case 'approaching': return 'Approaching window';
     case 'stalled': return 'Stalled';
+  }
+}
+
+export function classificationTooltip(c: VelocityClassification): string {
+  switch (c) {
+    case 'accelerating': return 'Current interval is below both their own historical pace and the org average for this level.';
+    case 'new-in-level': return 'Too early to classify — less than half the org average, or insufficient org data (fewer than 3 completed transitions at this level).';
+    case 'approaching': return 'Current interval exceeds their own pace, or is past 80% of the org average for this level.';
+    case 'stalled': return 'Current interval exceeds 1.5x the org average AND 2x their own historical pace. Worth a conversation.';
   }
 }
 

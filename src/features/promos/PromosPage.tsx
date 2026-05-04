@@ -6,6 +6,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { Avatar } from '../../shared/Avatar';
 import type { Person, Reward } from '../../types';
+import { ReviewTab } from './ReviewTab';
+import { useManagerDataSettings } from '../../shared/ManagerDataContext';
 
 interface MonthBucket {
   label: string;
@@ -544,12 +546,20 @@ function PromoStats({ rewards, people }: { rewards: Reward[]; people: Person[] }
   );
 }
 
-type PromoTab = 'projected' | 'completed' | 'stats';
+type PromoTab = 'projected' | 'completed' | 'stats' | 'review';
 
 export function PromosPage() {
   const [tab, setTab] = useState<PromoTab>('projected');
-  const people = useActivePeople();
-  const rewards = useLiveQuery(() => db.rewards.toArray()) ?? [];
+  const allPeople = useActivePeople();
+  const allRewards = useLiveQuery(() => db.rewards.toArray()) ?? [];
+  const { hideManagerData, managerIds } = useManagerDataSettings();
+
+  const people = hideManagerData
+    ? allPeople.filter((p) => !managerIds.has(p.id!))
+    : allPeople;
+  const rewards = hideManagerData
+    ? allRewards.filter((r) => !managerIds.has(r.personId))
+    : allRewards;
 
   return (
     <div>
@@ -589,12 +599,23 @@ export function PromosPage() {
           >
             Stats
           </button>
+          <button
+            onClick={() => setTab('review')}
+            className={`pb-2.5 text-sm font-medium transition-colors ${
+              tab === 'review'
+                ? 'border-b-2 border-walnut text-walnut'
+                : 'text-warm-gray hover:text-walnut'
+            }`}
+          >
+            Review
+          </button>
         </nav>
       </div>
 
       {tab === 'projected' && <ProjectedTimeline people={people} />}
       {tab === 'completed' && <CompletedTimeline rewards={rewards} people={people} />}
       {tab === 'stats' && <PromoStats rewards={rewards} people={people} />}
+      {tab === 'review' && <ReviewTab people={people} rewards={rewards} />}
     </div>
   );
 }
