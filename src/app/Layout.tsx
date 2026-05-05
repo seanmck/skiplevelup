@@ -7,6 +7,7 @@ interface NavItemSpec {
   to: string;
   label: string;
   badge?: { count: number; tone: 'moss' | 'signal' };
+  activeFor?: string;
 }
 
 function useNavItems(): NavItemSpec[] {
@@ -34,7 +35,7 @@ function useNavItems(): NavItemSpec[] {
 
   return [
     { to: '/', label: 'Dashboard' },
-    { to: '/talent-discussion/meeting', label: 'Talent Discussion' },
+    { to: '/talent-discussion/overview', label: 'Talent Discussion', activeFor: '/talent-discussion' },
     {
       to: '/check-ins',
       label: 'Check-ins',
@@ -60,6 +61,7 @@ function todayLabel(): string {
 
 function pageBreadcrumb(pathname: string): string {
   if (pathname === '/') return 'Dashboard';
+  if (pathname.startsWith('/talent-discussion/overview')) return 'Talent Discussion · Overview';
   if (pathname.startsWith('/talent-discussion/meeting')) return 'Talent Discussion · Meeting';
   if (pathname.startsWith('/check-ins')) return 'Check-ins';
   if (pathname.startsWith('/follow-ups')) return 'Follow-ups';
@@ -77,7 +79,7 @@ export function Layout() {
   const location = useLocation();
 
   return (
-    <div className="flex min-h-screen bg-paper">
+    <div className="flex h-screen bg-paper">
       {/* Sidebar */}
       <aside
         className="flex w-[210px] flex-shrink-0 flex-col"
@@ -101,12 +103,18 @@ export function Layout() {
         </div>
 
         <nav className="flex-1 px-2 pt-2 space-y-px">
-          {items.map((item) => (
+          {items.map((item) => {
+            const forcedActive = item.activeFor
+              ? location.pathname.startsWith(item.activeFor)
+              : false;
+            return (
             <NavLink
               key={item.to}
               to={item.to}
               end={item.to === '/'}
-              className={({ isActive }) => `cs-nav-item${isActive ? ' active' : ''}`}
+              className={({ isActive }) =>
+                `cs-nav-item${isActive || forcedActive ? ' active' : ''}`
+              }
             >
               <span>{item.label}</span>
               {item.badge && (
@@ -126,7 +134,8 @@ export function Layout() {
                 </span>
               )}
             </NavLink>
-          ))}
+            );
+          })}
         </nav>
 
         <div className="px-5 pb-6 pt-4 space-y-3" style={{ borderTop: '1px solid rgba(248,244,232,0.10)' }}>

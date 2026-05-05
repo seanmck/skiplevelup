@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Segment } from './segments';
 import { SEGMENT_LABEL, SEGMENT_ORDER } from './segments';
 import { listReviewCycleOptions } from './useActiveCycle';
@@ -8,6 +9,7 @@ interface Props {
   counts: Record<Segment, number>;
   activeSegment: Segment;
   onSegmentChange: (next: Segment) => void;
+  tabs?: ReactNode;
 }
 
 const SEGMENT_TONE: Record<Segment, string> = {
@@ -25,6 +27,7 @@ export function CalibrationHeader({
   counts,
   activeSegment,
   onSegmentChange,
+  tabs,
 }: Props) {
   const cycleOptions = listReviewCycleOptions(cycle);
 
@@ -60,6 +63,8 @@ export function CalibrationHeader({
           </select>
         </label>
       </div>
+
+      {tabs}
 
       <div className="flex items-center gap-2 flex-wrap">
         {SEGMENT_ORDER.map((seg) => {

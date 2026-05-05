@@ -213,6 +213,15 @@ export function calculateVelocity(person: Person, allPeople: Person[], allReward
     } else {
       classification = 'new-in-level';
     }
+
+    // Absolute-time guard: when comparison data is missing or sparse, the
+    // classifier above can fall back to "new-in-level" even for someone who's
+    // been at level for years. Override based on time-in-level so the label
+    // doesn't lie. Genuinely new (< 18mo) keeps the "new" label.
+    if (classification === 'new-in-level') {
+      if (currentIntervalMonths > 36) classification = 'stalled';
+      else if (currentIntervalMonths > 18) classification = 'approaching';
+    }
   }
 
   return {
@@ -230,7 +239,7 @@ export function calculateVelocity(person: Person, allPeople: Person[], allReward
 
 export function classificationLabel(c: VelocityClassification): string {
   switch (c) {
-    case 'accelerating': return 'Accelerating';
+    case 'accelerating': return 'On track';
     case 'new-in-level': return 'New in level';
     case 'approaching': return 'Approaching window';
     case 'stalled': return 'Stalled';
@@ -239,10 +248,10 @@ export function classificationLabel(c: VelocityClassification): string {
 
 export function classificationTooltip(c: VelocityClassification): string {
   switch (c) {
-    case 'accelerating': return 'Current interval is below both their own historical pace and the org average for this level.';
-    case 'new-in-level': return 'Too early to classify — less than half the org average, or insufficient org data (fewer than 3 completed transitions at this level).';
-    case 'approaching': return 'Current interval exceeds their own pace, or is past 80% of the org average for this level.';
-    case 'stalled': return 'Current interval exceeds 1.5x the org average AND 2x their own historical pace. Worth a conversation.';
+    case 'accelerating': return 'Still inside their own historical pace and inside the org average at this level — no concerns yet, but not necessarily a fast-mover.';
+    case 'new-in-level': return 'Less than 18 months at level, or under half the org average for this level.';
+    case 'approaching': return 'Past their own pace, past 80% of the org average for this level, or 18–36 months at level when comparison data is unavailable.';
+    case 'stalled': return 'Current interval exceeds 1.5x the org average AND 2x their own historical pace, or over 36 months at level when comparison data is unavailable. Worth a conversation.';
   }
 }
 

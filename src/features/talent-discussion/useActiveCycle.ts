@@ -64,17 +64,28 @@ function nearestReviewQuarter(pos: FiscalPosition): FiscalPosition {
  * Returns the list of fiscal Q2 / Q4 review cycle labels around the given
  * cycle: a few before, the current, and a few after. Always sorted oldest →
  * newest.
+ *
+ * Pass `{ includeFuture: false }` to drop cycles past the current review
+ * quarter. The active cycle itself is always kept, even if it lands in the
+ * future — so the dropdown never hides whatever's currently selected.
  */
-export function listReviewCycleOptions(around: string = currentReviewCycle()): string[] {
+export function listReviewCycleOptions(
+  around: string = currentReviewCycle(),
+  opts: { includeFuture?: boolean } = {},
+): string[] {
+  const { includeFuture = true } = opts;
   const parsed = parseCycleLabel(around) ?? fiscalPosition(new Date());
   const reviewQs: 2 | 4 = parsed.quarter === 2 ? 2 : 4;
 
-  // Build a window of ±4 review cycles (~ 4 years).
+  const todayParsed = parseCycleLabel(currentReviewCycle())!;
+  const todayIndex = todayParsed.fyShortYear * 2 + (todayParsed.quarter === 4 ? 1 : 0);
+  const aroundIndex = parsed.fyShortYear * 2 + (parsed.quarter === 4 ? 1 : 0);
+
   const out: string[] = [];
   for (let i = -4; i <= 4; i++) {
-    // Each step toggles between Q2 and Q4 within the same FY, then increments FY.
-    // Easier: index into a sequence of (year, q) pairs.
     const seq = buildReviewSequence(parsed.fyShortYear, reviewQs, i);
+    const seqIndex = seq.fyShortYear * 2 + (seq.quarter === 4 ? 1 : 0);
+    if (!includeFuture && seqIndex > todayIndex && seqIndex !== aroundIndex) continue;
     out.push(fyLabel(seq));
   }
   return out;
