@@ -31,27 +31,15 @@ const INITIAL_DATA: CaptureData = {
 };
 
 export function useCaptureState() {
-  const [step, setStep] = useState(1);
   const [data, setData] = useState<CaptureData>(INITIAL_DATA);
-
-  const totalSteps = 5;
-
-  function next() {
-    setStep((s) => Math.min(s + 1, totalSteps));
-  }
-
-  function back() {
-    setStep((s) => Math.max(s - 1, 1));
-  }
 
   function updateData(partial: Partial<CaptureData>) {
     setData((d) => ({ ...d, ...partial }));
   }
 
   function reset() {
-    setStep(1);
     setData(INITIAL_DATA);
   }
 
-  return { step, totalSteps, data, next, back, updateData, reset };
+  return { data, updateData, reset };
 }
