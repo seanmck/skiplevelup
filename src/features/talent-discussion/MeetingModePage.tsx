@@ -6,6 +6,7 @@ import { useTalentDiscussionsForCycle } from '../../db/hooks/useTalentDiscussion
 import { CalibrationHeader } from './CalibrationHeader';
 import { MeetingAgenda } from './MeetingAgenda';
 import { MeetingPersonDetail } from './MeetingPersonDetail';
+import { TalentDiscussionTabs } from './TalentDiscussionTabs';
 import {
   type Segment,
   countsBySegment,
@@ -97,6 +98,7 @@ export function MeetingModePage() {
           setSelectedPersonId(null);
           setManagerFilter(null);
         }}
+        tabs={<TalentDiscussionTabs />}
       />
 
       <div className="grid gap-5" style={{ gridTemplateColumns: '320px 1fr' }}>
