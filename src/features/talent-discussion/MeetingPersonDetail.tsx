@@ -1,17 +1,14 @@
 import { useMemo, useState } from 'react';
-import type { Person, Reward, RetentionRisk, TalentCategory, TalentDiscussion } from '../../types';
+import type { Person, RetentionRisk, TalentCategory, TalentDiscussion } from '../../types';
 import { db } from '../../db/database';
-import { calculateVelocity, classificationLabel, classificationColor } from '../velocity/calculateVelocity';
 import { upsertCycleTalentDiscussion } from '../../db/hooks/useTalentDiscussionsForCycle';
 import { Avatar } from '../../shared/Avatar';
 import { levelLabel } from './segments';
-import { OutcomesPanel } from './OutcomesPanel';
 import { SectionHeading } from './SectionHeading';
 
 interface Props {
   person: Person;
   allPeople: Person[];
-  allRewards: Reward[];
   td: TalentDiscussion | undefined;
   cycle: string;
   onPrev: () => void;
@@ -38,6 +35,55 @@ const CATEGORY_LABEL: Record<TalentCategory, string> = {
   special: 'Star',
 };
 
+// Tone-tinted fill keyed by chip tone class. Bar is the 4px tone strip;
+// fill is the tile's tinted background.
+const TONE_BAR: Record<string, string> = {
+  'cs-chip-moss': 'var(--color-moss)',
+  'cs-chip-cedar': 'var(--color-cedar)',
+  'cs-chip-signal': 'var(--color-signal)',
+  'cs-chip-mist': 'var(--color-mist)',
+};
+
+const TONE_FILL: Record<string, string> = {
+  'cs-chip-moss': 'rgba(63, 93, 74, 0.08)',
+  'cs-chip-cedar': 'rgba(107, 74, 43, 0.08)',
+  'cs-chip-signal': 'rgba(184, 73, 42, 0.08)',
+  'cs-chip-mist': 'rgba(143, 163, 154, 0.12)',
+};
+
+function toneColors(toneClass: string): { bar: string; fill: string } {
+  return {
+    bar: TONE_BAR[toneClass] ?? 'var(--color-ink)',
+    fill: TONE_FILL[toneClass] ?? 'var(--color-paper-2)',
+  };
+}
+
+function AttributeTile({
+  toneClass,
+  children,
+}: {
+  toneClass: string;
+  children: React.ReactNode;
+}) {
+  const { bar, fill } = toneColors(toneClass);
+  return (
+    <div
+      className="cs-card flex"
+      style={{ background: fill, overflow: 'hidden' }}
+    >
+      <div
+        style={{
+          width: '4px',
+          background: bar,
+          alignSelf: 'stretch',
+          flexShrink: 0,
+        }}
+      />
+      <div className="flex-1 px-5 py-4">{children}</div>
+    </div>
+  );
+}
+
 function formatTimeInLevel(levelSince: Date | undefined, level: string | undefined): string | null {
   if (!levelSince) return null;
   const now = Date.now();
@@ -50,13 +96,6 @@ function formatTimeInLevel(levelSince: Date | undefined, level: string | undefin
   if (years > 0) parts.push(`${years}y`);
   parts.push(`${months}mo`);
   return level ? `${parts.join(' ')} at ${levelLabel(level)}` : parts.join(' ');
-}
-
-function daysSince(date: Date | null | undefined): number | null {
-  if (!date) return null;
-  const ms = Date.now() - new Date(date).getTime();
-  if (ms < 0) return 0;
-  return Math.floor(ms / (1000 * 60 * 60 * 24));
 }
 
 function MetaLine({ label, value }: { label: string; value: string }) {
@@ -92,21 +131,27 @@ function EditableChipSelect({
     setEditing(false);
   }
 
+  const toneClass = value ? toneFor(value) : '';
+
   return (
-    <div>
-      <div className="cs-eyebrow mb-1">{label}</div>
+    <AttributeTile toneClass={toneClass}>
+      <div className="cs-eyebrow mb-1.5">{label}</div>
       {editing ? (
         <select
           autoFocus
           value={value}
           onChange={(e) => handleChange(e.target.value)}
           onBlur={() => setEditing(false)}
-          className="cs-mono text-[12px] px-2 py-1.5"
+          className="cs-display"
           style={{
+            fontSize: '24px',
+            lineHeight: 1.1,
+            fontWeight: 500,
             background: 'var(--color-paper)',
             border: '1px solid var(--color-rule)',
-            borderRadius: '2px',
+            borderRadius: '3px',
             color: 'var(--color-ink)',
+            padding: '2px 6px',
           }}
         >
           <option value="">—</option>
@@ -118,17 +163,24 @@ function EditableChipSelect({
         <button
           type="button"
           onClick={() => setEditing(true)}
-          className="cursor-pointer transition-opacity hover:opacity-70"
+          className="cursor-pointer transition-opacity hover:opacity-70 block"
           style={{ background: 'transparent', border: 'none', padding: 0, textAlign: 'left' }}
         >
-          {value ? (
-            <span className={`cs-chip ${toneFor(value)}`}>{formatLabel(value)}</span>
-          ) : (
-            <span className="text-[13px] italic" style={{ color: 'var(--color-ink-2)' }}>—</span>
-          )}
+          <span
+            className="cs-display"
+            style={{
+              fontSize: '26px',
+              lineHeight: 1.1,
+              fontWeight: 500,
+              color: value ? 'var(--color-ink)' : 'var(--color-ink-2)',
+              fontStyle: value ? 'normal' : 'italic',
+            }}
+          >
+            {value ? formatLabel(value) : 'Click to set…'}
+          </span>
         </button>
       )}
-    </div>
+    </AttributeTile>
   );
 }
 
@@ -160,9 +212,11 @@ function EditableChipText({
     if (e.key === 'Escape') { e.preventDefault(); setDraft(value); setEditing(false); }
   }
 
+  const toneClass = value ? 'cs-chip-cedar' : '';
+
   return (
-    <div>
-      <div className="cs-eyebrow mb-1">{label}</div>
+    <AttributeTile toneClass={toneClass}>
+      <div className="cs-eyebrow mb-1.5">{label}</div>
       {editing ? (
         <input
           autoFocus
@@ -171,30 +225,40 @@ function EditableChipText({
           onKeyDown={handleKey}
           onBlur={commit}
           placeholder={placeholder}
-          className="cs-mono text-[12px] px-2 py-1.5"
+          className="cs-display"
           style={{
+            fontSize: '24px',
+            lineHeight: 1.1,
+            fontWeight: 500,
             background: 'var(--color-paper)',
             border: '1px solid var(--color-rule)',
-            borderRadius: '2px',
+            borderRadius: '3px',
             color: 'var(--color-ink)',
-            width: '120px',
+            padding: '2px 8px',
+            width: '180px',
           }}
         />
       ) : (
         <button
           type="button"
           onClick={start}
-          className="cursor-pointer transition-opacity hover:opacity-70"
+          className="cursor-pointer transition-opacity hover:opacity-70 block"
           style={{ background: 'transparent', border: 'none', padding: 0, textAlign: 'left' }}
         >
-          {value ? (
-            <span className="cs-chip cs-chip-cedar">{value}</span>
-          ) : (
-            <span className="text-[13px] italic" style={{ color: 'var(--color-ink-2)' }}>—</span>
-          )}
+          <span
+            className="cs-display"
+            style={{
+              fontSize: '26px',
+              lineHeight: 1.1,
+              fontWeight: 500,
+              color: value ? 'var(--color-ink)' : 'var(--color-ink-2)',
+            }}
+          >
+            {value || '—'}
+          </span>
         </button>
       )}
-    </div>
+    </AttributeTile>
   );
 }
 
@@ -227,15 +291,24 @@ function EditableNarrative({
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); handleSave(); }
   }
 
+  const panelStyle: React.CSSProperties = {
+    background: 'var(--color-paper-2)',
+    borderLeft: '3px solid var(--color-ink)',
+    padding: '12px 14px',
+  };
+
   return (
     <div>
       <div
-        className="cs-display mb-1.5"
+        className="cs-display"
         style={{
-          fontSize: '15px',
-          lineHeight: 1.3,
+          fontSize: '17px',
+          lineHeight: 1.25,
           fontWeight: 500,
           color: 'var(--color-ink)',
+          paddingBottom: '8px',
+          marginBottom: '10px',
+          borderBottom: '1px solid var(--color-ink)',
         }}
       >
         {label}
@@ -248,14 +321,14 @@ function EditableNarrative({
             onKeyDown={handleKey}
             rows={4}
             autoFocus
-            className="w-full text-[14px] px-3 py-2"
+            className="w-full text-[14px]"
             style={{
-              background: 'var(--color-paper)',
-              border: '1px solid var(--color-rule)',
-              borderRadius: '3px',
+              ...panelStyle,
               color: 'var(--color-ink)',
               lineHeight: 1.55,
               fontFamily: 'inherit',
+              outline: 'none',
+              resize: 'vertical',
             }}
           />
           <div className="mt-2 flex gap-2">
@@ -296,10 +369,8 @@ function EditableNarrative({
       ) : (
         <div
           onClick={start}
-          className="cursor-pointer rounded-[3px] -mx-2 px-2 py-1 transition-colors"
-          style={{ background: 'transparent' }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-paper-2)')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+          className="cursor-pointer transition-opacity hover:opacity-80"
+          style={panelStyle}
         >
           {value && value.trim().length > 0 ? (
             <p className="text-[14px] whitespace-pre-wrap" style={{ color: 'var(--color-ink)', lineHeight: 1.55 }}>
@@ -319,7 +390,6 @@ function EditableNarrative({
 export function MeetingPersonDetail({
   person,
   allPeople,
-  allRewards,
   td,
   cycle,
   onPrev,
@@ -334,22 +404,6 @@ export function MeetingPersonDetail({
       : undefined),
     [person.managerId, allPeople],
   );
-
-  const personRewards = useMemo(
-    () => allRewards
-      .filter((r) => r.personId === personId)
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
-    [allRewards, personId],
-  );
-  const lastReward = personRewards[0];
-
-  const velocity = useMemo(
-    () => calculateVelocity(person, allPeople, allRewards),
-    [person, allPeople, allRewards],
-  );
-
-  const daysSince1on1 = daysSince(person.lastMeeting);
-  const showStale1on1 = daysSince1on1 !== null && daysSince1on1 > 90;
 
   async function setCategory(value: string) {
     const next = value === '' ? undefined : (value as TalentCategory);
@@ -468,7 +522,7 @@ export function MeetingPersonDetail({
           <SectionHeading>
             Manager&apos;s input{manager ? ` · ${manager.name}` : ''}
           </SectionHeading>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-6">
             <EditableChipSelect
               label="Category"
               value={cat}
@@ -533,88 +587,6 @@ export function MeetingPersonDetail({
             />
           </div>
         </section>
-
-        {/* Signals */}
-        <section>
-          <SectionHeading>Signals</SectionHeading>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div
-              className="cs-card p-4"
-              style={{ background: 'var(--color-paper-2)' }}
-            >
-              <div className="cs-eyebrow mb-2">Velocity</div>
-              {velocity.classification ? (
-                <>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="cs-chip"
-                      style={{
-                        borderColor: 'var(--color-ink)',
-                        background: 'var(--color-paper)',
-                      }}
-                    >
-                      <span className={classificationColor(velocity.classification)}>
-                        {classificationLabel(velocity.classification)}
-                      </span>
-                    </span>
-                  </div>
-                  <p className="cs-mono mt-2" style={{ fontSize: '11px', color: 'var(--color-ink-2)' }}>
-                    {velocity.currentIntervalMonths !== null
-                      ? `${velocity.currentIntervalMonths}mo in level`
-                      : '— in level'}
-                    {velocity.orgAvgMonths !== null
-                      ? ` · org avg ${velocity.orgAvgMonths}mo`
-                      : ''}
-                  </p>
-                </>
-              ) : (
-                <p className="text-[13px] italic" style={{ color: 'var(--color-ink-2)' }}>
-                  Not enough history.
-                </p>
-              )}
-            </div>
-
-            <div
-              className="cs-card p-4"
-              style={{ background: 'var(--color-paper-2)' }}
-            >
-              <div className="cs-eyebrow mb-2">Last reward</div>
-              {lastReward ? (
-                <>
-                  <p className="text-[14px]" style={{ color: 'var(--color-ink)' }}>
-                    {lastReward.type.replace(/-/g, ' ')}
-                  </p>
-                  <p className="cs-mono mt-1" style={{ fontSize: '11px', color: 'var(--color-ink-2)' }}>
-                    {new Date(lastReward.date).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
-                  </p>
-                </>
-              ) : (
-                <p className="text-[13px] italic" style={{ color: 'var(--color-ink-2)' }}>—</p>
-              )}
-            </div>
-
-            {showStale1on1 && (
-              <div
-                className="cs-card p-4"
-                style={{ background: 'var(--color-paper-2)' }}
-              >
-                <div className="cs-eyebrow mb-2">Last 1:1</div>
-                <p
-                  className="cs-mono"
-                  style={{ fontSize: '14px', color: 'var(--color-signal)' }}
-                >
-                  {daysSince1on1}d ago
-                </p>
-                <p className="cs-mono mt-1" style={{ fontSize: '11px', color: 'var(--color-ink-2)' }}>
-                  Stale — verify the read
-                </p>
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Outcomes */}
-        <OutcomesPanel personId={personId} cycle={cycle} />
       </div>
     </div>
   );

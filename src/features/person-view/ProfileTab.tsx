@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { Person, RetentionRisk } from '../../types';
 import { updatePerson, useActivePeople } from '../../db/hooks/usePeople';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -12,14 +12,17 @@ function EditableField({
   value,
   onSave,
   multiline,
+  suggestions,
 }: {
   label: string;
   value: string;
   onSave: (val: string) => void;
   multiline?: boolean;
+  suggestions?: string[];
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
+  const listId = useId();
 
   function handleSave() {
     onSave(draft);
@@ -46,14 +49,24 @@ function EditableField({
             autoFocus
           />
         ) : (
-          <input
-            type="text"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSave()}
-            className="w-full rounded border border-border bg-cream px-3 py-2 text-sm text-walnut placeholder:text-warm-gray/50 focus:border-gold focus:outline-none"
-            autoFocus
-          />
+          <>
+            <input
+              type="text"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSave()}
+              list={suggestions ? listId : undefined}
+              className="w-full rounded border border-border bg-cream px-3 py-2 text-sm text-walnut placeholder:text-warm-gray/50 focus:border-gold focus:outline-none"
+              autoFocus
+            />
+            {suggestions && (
+              <datalist id={listId}>
+                {suggestions.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            )}
+          </>
         )}
         <div className="mt-2 flex gap-2">
           <button
@@ -260,6 +273,14 @@ export function ProfileTab({ person }: { person: Person }) {
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name));
 
+  const teamSuggestions = Array.from(
+    new Set(
+      allPeople
+        .map((p) => p.team?.trim())
+        .filter((t): t is string => !!t),
+    ),
+  ).sort((a, b) => a.localeCompare(b));
+
   function save(field: keyof Person, value: string | string[]) {
     updatePerson(personId, { [field]: value });
   }
@@ -307,6 +328,7 @@ export function ProfileTab({ person }: { person: Person }) {
             label="Team"
             value={person.team ?? ''}
             onSave={(v) => save('team', v)}
+            suggestions={teamSuggestions}
           />
           <EditableField
             label="Alias"

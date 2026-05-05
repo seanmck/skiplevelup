@@ -22,7 +22,7 @@ export const SEGMENT_LABEL: Record<Segment, string> = {
   bottoms: 'Bottoms',
   stars: 'Stars',
   promos: 'Promos',
-  attrition: 'Attrition',
+  attrition: 'Attrition Risks',
   notDiscussed: 'Not yet discussed',
 };
 

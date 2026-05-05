@@ -58,7 +58,7 @@ export interface LevelHistoryEntry {
   event: LevelEvent;
 }
 
-export type VelocityClassification = 'accelerating' | 'new-in-level' | 'approaching' | 'stalled';
+export type VelocityClassification = 'accelerating' | 'new-in-level' | 'approaching' | 'stalled' | 'plateaued';
 
 export interface Person {
   id?: number;

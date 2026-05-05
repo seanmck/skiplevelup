@@ -20,6 +20,7 @@ const VELOCITY_COLORS: Record<string, string> = {
   'new-in-level': 'var(--color-sky)',
   approaching: 'var(--color-cedar)',
   stalled: 'var(--color-signal)',
+  plateaued: 'var(--color-mist)',
   unknown: 'var(--color-mist)',
 };
 

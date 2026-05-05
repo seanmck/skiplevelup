@@ -20,6 +20,7 @@ export const VELOCITY_LABEL: Record<VelocityClassification, string> = {
   'new-in-level': 'New in level',
   approaching: 'Approaching',
   stalled: 'Stalled',
+  plateaued: 'Possibly plateaued',
 };
 
 export const VELOCITY_ORDER: VelocityClassification[] = [
@@ -27,6 +28,7 @@ export const VELOCITY_ORDER: VelocityClassification[] = [
   'new-in-level',
   'approaching',
   'stalled',
+  'plateaued',
 ];
 
 export interface LevelBucket {
@@ -256,6 +258,7 @@ export function computeAggregations(
     'new-in-level': 0,
     approaching: 0,
     stalled: 0,
+    plateaued: 0,
     unknown: 0,
   };
   for (const p of people) {

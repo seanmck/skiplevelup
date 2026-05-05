@@ -1,5 +1,6 @@
 import type { LevelBucket } from './aggregations';
 import { ChartCard } from './ChartCard';
+import { niceScale, makeTicks } from './chartScale';
 
 interface Props {
   buckets: LevelBucket[];
@@ -31,7 +32,9 @@ export function LevelByRiskChart({ buckets }: Props) {
     );
   }
 
-  const max = Math.max(...buckets.map((b) => b.total), 1);
+  const rawMax = Math.max(...buckets.map((b) => b.total), 1);
+  const { max } = niceScale(rawMax);
+  const ticks = makeTicks(max);
 
   return (
     <ChartCard
@@ -49,8 +52,9 @@ export function LevelByRiskChart({ buckets }: Props) {
           className="absolute left-0 top-0 bottom-7 flex flex-col justify-between cs-mono"
           style={{ fontSize: '10px', color: 'var(--color-ink-2)', width: '24px' }}
         >
-          <span>{max}</span>
-          <span>0</span>
+          {ticks.map((t, i) => (
+            <span key={i} style={{ textAlign: 'right' }}>{Number.isInteger(t) ? t : t.toFixed(1)}</span>
+          ))}
         </div>
 
         <div className="ml-7 relative" style={{ height: `${CHART_HEIGHT}px` }}>
@@ -98,17 +102,17 @@ export function LevelByRiskChart({ buckets }: Props) {
               className="flex-1 flex flex-col items-center min-w-0"
             >
               <span
-                className="cs-mono"
+                className="cs-mono truncate w-full text-center"
                 style={{ fontSize: '10px', color: 'var(--color-ink)' }}
-              >
-                {b.total}
-              </span>
-              <span
-                className="cs-mono mt-0.5 truncate w-full text-center"
-                style={{ fontSize: '10px', color: 'var(--color-ink-2)' }}
                 title={b.level}
               >
                 {b.level}
+              </span>
+              <span
+                className="cs-mono mt-0.5"
+                style={{ fontSize: '10px', color: 'var(--color-ink-2)' }}
+              >
+                ({b.total})
               </span>
             </div>
           ))}

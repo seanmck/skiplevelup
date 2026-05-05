@@ -24,6 +24,16 @@ function inferPriorLevel(level: string): string | null {
   return `${match[1]}${num - 1}`;
 }
 
+// L64+ are acceptable terminal levels — staying there indefinitely shouldn't
+// flag as "stalled".
+const TERMINAL_LEVEL_THRESHOLD = 64;
+function isTerminalLevel(level: string | null): boolean {
+  if (!level) return false;
+  const match = level.match(/^(.+?)(\d+)$/);
+  if (!match) return false;
+  return parseInt(match[2], 10) >= TERMINAL_LEVEL_THRESHOLD;
+}
+
 function monthsBetween(a: Date, b: Date): number {
   const da = new Date(a);
   const db = new Date(b);
@@ -222,6 +232,12 @@ export function calculateVelocity(person: Person, allPeople: Person[], allReward
       if (currentIntervalMonths > 36) classification = 'stalled';
       else if (currentIntervalMonths > 18) classification = 'approaching';
     }
+
+    // L64+ are acceptable terminal levels — reframe "stalled" as "plateaued"
+    // to reflect that staying there isn't necessarily a problem.
+    if (classification === 'stalled' && isTerminalLevel(currentLevel)) {
+      classification = 'plateaued';
+    }
   }
 
   return {
@@ -243,6 +259,7 @@ export function classificationLabel(c: VelocityClassification): string {
     case 'new-in-level': return 'New in level';
     case 'approaching': return 'Approaching window';
     case 'stalled': return 'Stalled';
+    case 'plateaued': return 'Possibly plateaued';
   }
 }
 
@@ -252,6 +269,7 @@ export function classificationTooltip(c: VelocityClassification): string {
     case 'new-in-level': return 'Less than 18 months at level, or under half the org average for this level.';
     case 'approaching': return 'Past their own pace, past 80% of the org average for this level, or 18–36 months at level when comparison data is unavailable.';
     case 'stalled': return 'Current interval exceeds 1.5x the org average AND 2x their own historical pace, or over 36 months at level when comparison data is unavailable. Worth a conversation.';
+    case 'plateaued': return 'Same time-in-level signal as Stalled, but at L64+ this is an acceptable terminal level — they may simply have plateaued rather than be stuck.';
   }
 }
 
@@ -261,6 +279,7 @@ export function classificationColor(c: VelocityClassification): string {
     case 'new-in-level': return 'text-warm-gray';
     case 'approaching': return 'text-amber-signal';
     case 'stalled': return 'text-terracotta';
+    case 'plateaued': return 'text-warm-gray';
   }
 }
 
@@ -270,6 +289,7 @@ export function classificationBgColor(c: VelocityClassification): string {
     case 'new-in-level': return 'bg-border/40 text-warm-gray';
     case 'approaching': return 'bg-amber-signal/15 text-amber-signal';
     case 'stalled': return 'bg-terracotta/15 text-terracotta';
+    case 'plateaued': return 'bg-border/40 text-warm-gray';
   }
 }
 

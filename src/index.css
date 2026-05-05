@@ -275,13 +275,33 @@ body {
   color: var(--color-ink);
 }
 
-/* Topo watermark layer. */
+/* Topo watermark layer. Limited to the side gutters via a center-cutout mask
+   so it doesn't run under the 1180px content column. */
 .cs-topo {
   position: absolute;
   inset: 0;
   pointer-events: none;
   opacity: 0.32;
   mix-blend-mode: multiply;
+  --topo-half: 590px;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    black 0,
+    black calc(50% - var(--topo-half)),
+    transparent calc(50% - var(--topo-half)),
+    transparent calc(50% + var(--topo-half)),
+    black calc(50% + var(--topo-half)),
+    black 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    black 0,
+    black calc(50% - var(--topo-half)),
+    transparent calc(50% - var(--topo-half)),
+    transparent calc(50% + var(--topo-half)),
+    black calc(50% + var(--topo-half)),
+    black 100%
+  );
 }
 
 /* Sidebar nav row. */

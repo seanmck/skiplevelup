@@ -1,6 +1,4 @@
 import { useMemo, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../../db/database';
 import { useActivePeople } from '../../db/hooks/usePeople';
 import { useTalentDiscussionsForCycle } from '../../db/hooks/useTalentDiscussionsForCycle';
 import { CalibrationHeader } from './CalibrationHeader';
@@ -17,7 +15,6 @@ import { useActiveCycle } from './useActiveCycle';
 
 export function MeetingModePage() {
   const allPeople = useActivePeople();
-  const allRewards = useLiveQuery(() => db.rewards.toArray()) ?? [];
 
   const [cycle, setCycle] = useActiveCycle();
   const [segment, setSegment] = useState<Segment>('tops');
@@ -119,7 +116,6 @@ export function MeetingModePage() {
           <MeetingPersonDetail
             person={selectedPerson}
             allPeople={allPeople}
-            allRewards={allRewards}
             td={tdMap.get(selectedPerson.id)}
             cycle={cycle}
             onPrev={handlePrev}
