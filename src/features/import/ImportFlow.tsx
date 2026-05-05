@@ -102,7 +102,7 @@ export function ImportFlow({ onClose, inline }: { onClose?: () => void; inline?:
         <>
           <h2 className="mb-1 text-xl font-bold text-walnut">Import People</h2>
           <p className="mb-5 text-sm text-warm-gray">
-            Upload a CSV with columns: Employee name, Current level, Career stage,
+            Upload a CSV with columns: Employee name, Alias, Current level, Career stage,
             Address book title, Months at MS, Months in level, Direct manager
           </p>
           {error && (
@@ -145,6 +145,7 @@ export function ImportFlow({ onClose, inline }: { onClose?: () => void; inline?:
               <thead className="sticky top-0 bg-cream-card">
                 <tr className="text-left text-[11px] uppercase tracking-[0.5px] text-warm-gray">
                   <th className="px-3 py-2">Name</th>
+                  <th className="px-3 py-2">Alias</th>
                   <th className="px-3 py-2">Role</th>
                   <th className="px-3 py-2">Level</th>
                   <th className="px-3 py-2">Stage</th>
@@ -155,6 +156,7 @@ export function ImportFlow({ onClose, inline }: { onClose?: () => void; inline?:
                 {mapped.map((m, i) => (
                   <tr key={i} className="border-t border-border/60">
                     <td className="px-3 py-2 font-medium text-walnut">{m.person.name}</td>
+                    <td className="px-3 py-2 font-mono text-xs text-warm-gray">{m.person.alias || '—'}</td>
                     <td className="px-3 py-2 text-warm-gray">{m.person.role}</td>
                     <td className="px-3 py-2 font-mono text-xs">{m.person.level || '—'}</td>
                     <td className="px-3 py-2 font-mono text-xs">{m.person.careerStage || '—'}</td>

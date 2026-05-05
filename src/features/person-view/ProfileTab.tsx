@@ -309,6 +309,11 @@ export function ProfileTab({ person }: { person: Person }) {
             onSave={(v) => save('team', v)}
           />
           <EditableField
+            label="Alias"
+            value={person.alias ?? ''}
+            onSave={(v) => save('alias', v)}
+          />
+          <EditableField
             label="Email"
             value={person.email ?? ''}
             onSave={(v) => save('email', v)}
