@@ -19,7 +19,9 @@ export function CaptureFlow() {
   const navigate = useNavigate();
   const { data, updateData } = useCaptureState();
 
-  const [openRows, setOpenRows] = useState<Set<RowKey>>(new Set());
+  const [openRows, setOpenRows] = useState<Set<RowKey>>(
+    new Set(['mood', 'followUps', 'themes', 'personal'])
+  );
   const [followUpText, setFollowUpText] = useState('');
   const [followUpOwner, setFollowUpOwner] = useState<FollowUpOwner>('you');
 
