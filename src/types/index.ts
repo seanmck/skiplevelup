@@ -63,6 +63,7 @@ export type VelocityClassification = 'accelerating' | 'new-in-level' | 'approach
 export interface Person {
   id?: number;
   name: string;
+  alias?: string;
   email?: string;
   role: string;
   team: string;

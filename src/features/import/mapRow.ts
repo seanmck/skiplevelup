@@ -27,6 +27,7 @@ export function mapRow(row: RawRow): MappedPerson | null {
   return {
     person: {
       name,
+      alias: normalized['alias'] || undefined,
       role: normalized['address book title'] || 'Unknown',
       team: '',
       level: normalized['current level'] || undefined,
