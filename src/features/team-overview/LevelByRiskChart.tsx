@@ -1,9 +1,12 @@
 import type { LevelBucket } from './aggregations';
+import type { BucketSelection } from './BucketDrawer';
 import { ChartCard } from './ChartCard';
 import { niceScale, makeTicks } from './chartScale';
 
 interface Props {
   buckets: LevelBucket[];
+  activeBucketId: string | null;
+  onSelect: (selection: BucketSelection) => void;
 }
 
 const RISK_COLORS = {
@@ -12,6 +15,13 @@ const RISK_COLORS = {
   low: 'var(--color-moss)',
   unknown: 'var(--color-mist)',
 } as const;
+
+const RISK_LABEL: Record<'high' | 'medium' | 'low' | 'unknown', string> = {
+  high: 'High',
+  medium: 'Medium',
+  low: 'Low',
+  unknown: 'Unknown',
+};
 
 const SEGMENT_ORDER: ('low' | 'medium' | 'high' | 'unknown')[] = [
   'low',
@@ -23,7 +33,11 @@ const SEGMENT_ORDER: ('low' | 'medium' | 'high' | 'unknown')[] = [
 const CHART_HEIGHT = 220;
 const BAR_MIN_HEIGHT = 2;
 
-export function LevelByRiskChart({ buckets }: Props) {
+function segmentId(level: string, seg: string): string {
+  return `level-risk:${level}:${seg}`;
+}
+
+export function LevelByRiskChart({ buckets, activeBucketId, onSelect }: Props) {
   if (buckets.length === 0) {
     return (
       <ChartCard eyebrow="Risk" title="Retention risk by level">
@@ -77,13 +91,33 @@ export function LevelByRiskChart({ buckets }: Props) {
                       const count = b.byRisk[seg];
                       if (count === 0 || b.total === 0) return null;
                       const segPct = (count / b.total) * 100;
+                      const id = segmentId(b.level, seg);
+                      const isActive = activeBucketId === id;
                       return (
-                        <div
+                        <button
                           key={seg}
+                          type="button"
+                          onClick={() =>
+                            onSelect({
+                              id,
+                              category: `Level · ${b.level}`,
+                              label: `${RISK_LABEL[seg]} risk`,
+                              personIds: b.personIdsByRisk[seg],
+                            })
+                          }
+                          className="transition-opacity hover:opacity-80"
                           style={{
                             height: `${segPct}%`,
                             background: RISK_COLORS[seg],
+                            border: 'none',
+                            padding: 0,
+                            cursor: 'pointer',
+                            outline: isActive ? '2px solid var(--color-ink)' : 'none',
+                            outlineOffset: '1px',
+                            position: isActive ? 'relative' : undefined,
+                            zIndex: isActive ? 1 : undefined,
                           }}
+                          title={`${b.level} · ${RISK_LABEL[seg]}: ${count}`}
                         />
                       );
                     })}

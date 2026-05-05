@@ -1,15 +1,22 @@
 import type { LevelBucket } from './aggregations';
+import type { BucketSelection } from './BucketDrawer';
 import { ChartCard } from './ChartCard';
 import { niceScale, makeTicks } from './chartScale';
 
 interface Props {
   buckets: LevelBucket[];
+  activeBucketId: string | null;
+  onSelect: (selection: BucketSelection) => void;
 }
 
 const CHART_HEIGHT = 220;
 const BAR_MIN_HEIGHT = 2;
 
-export function LevelDistributionChart({ buckets }: Props) {
+function bucketId(level: string): string {
+  return `level:${level}`;
+}
+
+export function LevelDistributionChart({ buckets, activeBucketId, onSelect }: Props) {
   if (buckets.length === 0) {
     return (
       <ChartCard eyebrow="Level" title="Level distribution">
@@ -38,45 +45,74 @@ export function LevelDistributionChart({ buckets }: Props) {
           <div className="flex h-full gap-2 items-stretch">
             {buckets.map((b) => {
               const pct = (b.total / max) * 100;
+              const id = bucketId(b.level);
+              const isActive = activeBucketId === id;
+              const disabled = b.total === 0;
               return (
-                <div
+                <button
                   key={b.level}
-                  className="flex flex-1 flex-col justify-end min-w-0"
+                  type="button"
+                  disabled={disabled}
+                  onClick={() =>
+                    onSelect({
+                      id,
+                      category: 'Level',
+                      label: b.level,
+                      personIds: b.personIds,
+                    })
+                  }
+                  className="flex flex-1 flex-col justify-end min-w-0 group"
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    padding: 0,
+                    cursor: disabled ? 'default' : 'pointer',
+                  }}
+                  title={`${b.level}: ${b.total}`}
                 >
                   <div
+                    className="transition-opacity group-hover:opacity-80"
                     style={{
                       height: `${b.total > 0 ? Math.max(pct, BAR_MIN_HEIGHT) : 0}%`,
                       background: 'var(--color-ink)',
+                      outline: isActive ? '2px solid var(--color-ink)' : 'none',
+                      outlineOffset: '2px',
                     }}
-                    title={`${b.level}: ${b.total}`}
                   />
-                </div>
+                </button>
               );
             })}
           </div>
         </div>
 
         <div className="ml-7 flex gap-2 mt-2">
-          {buckets.map((b) => (
-            <div
-              key={b.level}
-              className="flex-1 flex flex-col items-center min-w-0"
-            >
-              <span
-                className="cs-mono truncate w-full text-center"
-                style={{ fontSize: '10px', color: 'var(--color-ink)' }}
-                title={b.level}
+          {buckets.map((b) => {
+            const isActive = activeBucketId === bucketId(b.level);
+            return (
+              <div
+                key={b.level}
+                className="flex-1 flex flex-col items-center min-w-0"
               >
-                {b.level}
-              </span>
-              <span
-                className="cs-mono mt-0.5"
-                style={{ fontSize: '10px', color: 'var(--color-ink-2)' }}
-              >
-                ({b.total})
-              </span>
-            </div>
-          ))}
+                <span
+                  className="cs-mono truncate w-full text-center"
+                  style={{
+                    fontSize: '10px',
+                    color: 'var(--color-ink)',
+                    fontWeight: isActive ? 600 : 400,
+                  }}
+                  title={b.level}
+                >
+                  {b.level}
+                </span>
+                <span
+                  className="cs-mono mt-0.5"
+                  style={{ fontSize: '10px', color: 'var(--color-ink-2)' }}
+                >
+                  ({b.total})
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
     </ChartCard>

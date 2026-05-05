@@ -1,12 +1,15 @@
 import type { TimeBucket } from './aggregations';
+import type { BucketSelection } from './BucketDrawer';
 import { ChartCard } from './ChartCard';
 
 interface Props {
   buckets: TimeBucket[];
   excluded: number;
+  activeBucketId: string | null;
+  onSelect: (selection: BucketSelection) => void;
 }
 
-export function TenureChart({ buckets, excluded }: Props) {
+export function TenureChart({ buckets, excluded, activeBucketId, onSelect }: Props) {
   const max = Math.max(...buckets.map((b) => b.count), 1);
   const total = buckets.reduce((s, b) => s + b.count, 0);
 
@@ -21,17 +24,40 @@ export function TenureChart({ buckets, excluded }: Props) {
       {total === 0 ? (
         <Empty>No tenure data.</Empty>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-1">
           {buckets.map((b) => {
             const pct = (b.count / max) * 100;
+            const id = `tenure:${b.label}`;
+            const isActive = activeBucketId === id;
+            const disabled = b.count === 0;
             return (
-              <div
+              <button
                 key={b.label}
-                className="grid grid-cols-[68px_1fr_28px] items-center gap-3"
+                type="button"
+                disabled={disabled}
+                onClick={() =>
+                  onSelect({
+                    id,
+                    category: 'Tenure',
+                    label: b.label,
+                    personIds: b.personIds,
+                  })
+                }
+                className="w-full grid grid-cols-[68px_1fr_28px] items-center gap-3 px-1.5 py-1 rounded-[2px] transition-colors"
+                style={{
+                  background: isActive ? 'var(--color-paper-2)' : 'transparent',
+                  border: 'none',
+                  cursor: disabled ? 'default' : 'pointer',
+                  outline: 'none',
+                }}
               >
                 <span
                   className="cs-mono text-right"
-                  style={{ fontSize: '11px', color: 'var(--color-ink-2)' }}
+                  style={{
+                    fontSize: '11px',
+                    color: 'var(--color-ink-2)',
+                    fontWeight: isActive ? 600 : 400,
+                  }}
                 >
                   {b.label}
                 </span>
@@ -53,12 +79,12 @@ export function TenureChart({ buckets, excluded }: Props) {
                   />
                 </div>
                 <span
-                  className="cs-mono"
+                  className="cs-mono text-left"
                   style={{ fontSize: '11px', color: 'var(--color-ink)' }}
                 >
                   {b.count}
                 </span>
-              </div>
+              </button>
             );
           })}
         </div>

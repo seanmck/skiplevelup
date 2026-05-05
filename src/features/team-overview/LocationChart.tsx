@@ -1,12 +1,15 @@
 import type { LocationBucket } from './aggregations';
+import type { BucketSelection } from './BucketDrawer';
 import { ChartCard } from './ChartCard';
 
 interface Props {
   buckets: LocationBucket[];
   excluded: number;
+  activeBucketId: string | null;
+  onSelect: (selection: BucketSelection) => void;
 }
 
-export function LocationChart({ buckets, excluded }: Props) {
+export function LocationChart({ buckets, excluded, activeBucketId, onSelect }: Props) {
   const max = Math.max(...buckets.map((b) => b.count), 1);
   const total = buckets.reduce((s, b) => s + b.count, 0);
 
@@ -23,19 +26,40 @@ export function LocationChart({ buckets, excluded }: Props) {
       {total === 0 ? (
         <Empty>No location data.</Empty>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-1">
           {buckets.map((b) => {
             const pct = (b.count / max) * 100;
+            const id = `location:${b.label}`;
+            const isActive = activeBucketId === id;
+            const disabled = b.count === 0;
             return (
-              <div
+              <button
                 key={b.label}
-                className="grid grid-cols-[160px_1fr_36px] items-center gap-3"
+                type="button"
+                disabled={disabled}
+                onClick={() =>
+                  onSelect({
+                    id,
+                    category: 'Location',
+                    label: b.label,
+                    personIds: b.personIds,
+                  })
+                }
+                className="w-full grid grid-cols-[160px_1fr_36px] items-center gap-3 px-1.5 py-1 rounded-[2px] transition-colors"
+                style={{
+                  background: isActive ? 'var(--color-paper-2)' : 'transparent',
+                  border: 'none',
+                  cursor: disabled ? 'default' : 'pointer',
+                  outline: 'none',
+                  textAlign: 'left',
+                }}
               >
                 <span
                   className="truncate"
                   style={{
                     fontSize: '12px',
                     color: 'var(--color-ink)',
+                    fontWeight: isActive ? 600 : 400,
                   }}
                   title={b.label}
                 >
@@ -64,7 +88,7 @@ export function LocationChart({ buckets, excluded }: Props) {
                 >
                   {b.count}
                 </span>
-              </div>
+              </button>
             );
           })}
         </div>

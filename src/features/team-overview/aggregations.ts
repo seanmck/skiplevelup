@@ -36,6 +36,8 @@ export interface LevelBucket {
   levelNum: number;
   total: number;
   byRisk: Record<RetentionRisk | 'unknown', number>;
+  personIds: number[];
+  personIdsByRisk: Record<RetentionRisk | 'unknown', number[]>;
 }
 
 export interface TimeBucket {
@@ -44,18 +46,31 @@ export interface TimeBucket {
   maxMonths: number | null;
   count: number;
   isStalled: boolean;
+  personIds: number[];
 }
 
 export interface LocationBucket {
   label: string;
   count: number;
+  /** Locations rolled into this bucket. Single-location buckets have one entry; the "Other (N)" bucket aggregates all tail locations. */
+  locationKeys: string[];
+  personIds: number[];
 }
 
 export interface VelocityBucket {
   classification: VelocityClassification | 'unknown';
   label: string;
   count: number;
+  personIds: number[];
 }
+
+export type SummaryMetric =
+  | 'total'
+  | 'tops'
+  | 'bottoms'
+  | 'high-risk'
+  | 'stalled'
+  | 'promoted-12mo';
 
 export interface CohortAggregations {
   total: number;
@@ -65,6 +80,7 @@ export interface CohortAggregations {
   topsCount: number;
   bottomsCount: number;
   promotedLast12Count: number;
+  summaryPeople: Record<SummaryMetric, number[]>;
   levelBuckets: LevelBucket[];
   timeInLevel: {
     buckets: TimeBucket[];
@@ -141,6 +157,8 @@ export function computeAggregations(
         levelNum: num,
         total: 0,
         byRisk: { high: 0, medium: 0, low: 0, unknown: 0 },
+        personIds: [],
+        personIdsByRisk: { high: [], medium: [], low: [], unknown: [] },
       };
       levelMap.set(label, bucket);
     }
@@ -148,6 +166,10 @@ export function computeAggregations(
     const td = p.id !== undefined ? tdMap.get(p.id) : undefined;
     const risk = effectiveRisk(p, td);
     bucket.byRisk[risk] += 1;
+    if (p.id !== undefined) {
+      bucket.personIds.push(p.id);
+      bucket.personIdsByRisk[risk].push(p.id);
+    }
   }
   const levelBuckets = Array.from(levelMap.values()).sort((a, b) => {
     // Numeric levels ascending, then "Unleveled" last.
@@ -157,18 +179,21 @@ export function computeAggregations(
   });
 
   // High-risk total (uses the same effective risk).
-  let highRiskCount = 0;
-  for (const b of levelBuckets) highRiskCount += b.byRisk.high;
+  const highRiskIds: number[] = [];
+  for (const b of levelBuckets) highRiskIds.push(...b.personIdsByRisk.high);
+  const highRiskCount = highRiskIds.length;
 
-  // Talent category counts from the active-cycle discussions.
-  let topsCount = 0;
-  let bottomsCount = 0;
+  // Talent category lists from the active-cycle discussions.
+  const topsIds: number[] = [];
+  const bottomsIds: number[] = [];
   for (const p of people) {
     if (p.id === undefined) continue;
     const td = tdMap.get(p.id);
-    if (td?.talentCategory === 'top') topsCount += 1;
-    else if (td?.talentCategory === 'bottom') bottomsCount += 1;
+    if (td?.talentCategory === 'top') topsIds.push(p.id);
+    else if (td?.talentCategory === 'bottom') bottomsIds.push(p.id);
   }
+  const topsCount = topsIds.length;
+  const bottomsCount = bottomsIds.length;
 
   // Distinct people in the cohort with a promotion reward in the last 12mo.
   const cohortIds = new Set(people.map((p) => p.id).filter((id): id is number => id !== undefined));
@@ -189,6 +214,7 @@ export function computeAggregations(
     maxMonths: b.max,
     count: 0,
     isStalled: b.min >= STALLED_THRESHOLD_MONTHS,
+    personIds: [],
   }));
   let excludedNoStartDate = 0;
   for (const p of people) {
@@ -200,7 +226,10 @@ export function computeAggregations(
     const target = timeBuckets.find(
       (b) => months >= b.minMonths && (b.maxMonths === null || months <= b.maxMonths),
     );
-    if (target) target.count += 1;
+    if (target) {
+      target.count += 1;
+      if (p.id !== undefined) target.personIds.push(p.id);
+    }
   }
 
   // Microsoft tenure (time at company) distribution, based on `since` (hire date).
@@ -210,6 +239,7 @@ export function computeAggregations(
     maxMonths: b.max,
     count: 0,
     isStalled: false,
+    personIds: [],
   }));
   let tenureExcluded = 0;
   for (const p of people) {
@@ -221,11 +251,15 @@ export function computeAggregations(
     const target = tenureBuckets.find(
       (b) => months >= b.minMonths && (b.maxMonths === null || months <= b.maxMonths),
     );
-    if (target) target.count += 1;
+    if (target) {
+      target.count += 1;
+      if (p.id !== undefined) target.personIds.push(p.id);
+    }
   }
 
-  // Location distribution.
-  const locMap = new Map<string, number>();
+  // Location distribution. Track personIds per location so we can both render
+  // single-location buckets and roll multiple locations into "Other".
+  const locPeople = new Map<string, number[]>();
   let excludedNoLocation = 0;
   for (const p of people) {
     const loc = normalizeLocation(p.location);
@@ -233,56 +267,92 @@ export function computeAggregations(
       excludedNoLocation += 1;
       continue;
     }
-    locMap.set(loc, (locMap.get(loc) ?? 0) + 1);
+    const ids = locPeople.get(loc);
+    if (ids) {
+      if (p.id !== undefined) ids.push(p.id);
+    } else {
+      locPeople.set(loc, p.id !== undefined ? [p.id] : []);
+    }
   }
-  const sortedLocations = Array.from(locMap.entries())
-    .map(([label, count]) => ({ label, count }))
+  const sortedLocations = Array.from(locPeople.entries())
+    .map(([label, ids]) => ({ label, count: ids.length, ids }))
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 
   let locationBuckets: LocationBucket[];
   if (sortedLocations.length <= LOCATION_TOP_N) {
-    locationBuckets = sortedLocations;
+    locationBuckets = sortedLocations.map((l) => ({
+      label: l.label,
+      count: l.count,
+      locationKeys: [l.label],
+      personIds: l.ids,
+    }));
   } else {
     const top = sortedLocations.slice(0, LOCATION_TOP_N);
     const tail = sortedLocations.slice(LOCATION_TOP_N);
     const tailCount = tail.reduce((sum, l) => sum + l.count, 0);
     locationBuckets = [
-      ...top,
-      { label: `Other (${tail.length})`, count: tailCount },
+      ...top.map((l) => ({
+        label: l.label,
+        count: l.count,
+        locationKeys: [l.label],
+        personIds: l.ids,
+      })),
+      {
+        label: `Other (${tail.length})`,
+        count: tailCount,
+        locationKeys: tail.map((t) => t.label),
+        personIds: tail.flatMap((t) => t.ids),
+      },
     ];
   }
 
   // Velocity mix.
-  const velCounts: Record<VelocityClassification | 'unknown', number> = {
-    accelerating: 0,
-    'new-in-level': 0,
-    approaching: 0,
-    stalled: 0,
-    plateaued: 0,
-    unknown: 0,
+  const velPeople: Record<VelocityClassification | 'unknown', number[]> = {
+    accelerating: [],
+    'new-in-level': [],
+    approaching: [],
+    stalled: [],
+    plateaued: [],
+    unknown: [],
   };
   for (const p of people) {
     const v = calculateVelocity(p, people, rewards);
     const c = v.classification ?? 'unknown';
-    velCounts[c] += 1;
+    if (p.id !== undefined) velPeople[c].push(p.id);
   }
   const velocityBuckets: VelocityBucket[] = [
     ...VELOCITY_ORDER.map((c) => ({
       classification: c,
       label: VELOCITY_LABEL[c],
-      count: velCounts[c],
+      count: velPeople[c].length,
+      personIds: velPeople[c],
     })),
-    { classification: 'unknown' as const, label: 'Unknown', count: velCounts.unknown },
+    {
+      classification: 'unknown' as const,
+      label: 'Unknown',
+      count: velPeople.unknown.length,
+      personIds: velPeople.unknown,
+    },
   ];
+
+  const allIds = people.map((p) => p.id).filter((id): id is number => id !== undefined);
 
   return {
     total,
     highRiskCount,
-    stalledCount: velCounts.stalled,
-    locationCount: locMap.size,
+    stalledCount: velPeople.stalled.length,
+    locationCount: locPeople.size,
     topsCount,
     bottomsCount,
     promotedLast12Count,
+    summaryPeople: {
+      total: allIds,
+      tops: topsIds,
+      bottoms: bottomsIds,
+      'high-risk': highRiskIds,
+      stalled: velPeople.stalled,
+      'promoted-12mo': Array.from(promotedIds),
+    },
     levelBuckets,
     timeInLevel: { buckets: timeBuckets, excludedNoStartDate },
     tenure: { buckets: tenureBuckets, excludedNoStartDate: tenureExcluded },

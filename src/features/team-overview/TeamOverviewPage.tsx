@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { useActivePeople } from '../../db/hooks/usePeople';
@@ -14,6 +14,7 @@ import { TimeInLevelChart } from './TimeInLevelChart';
 import { TenureChart } from './TenureChart';
 import { VelocityMixChart } from './VelocityMixChart';
 import { LocationChart } from './LocationChart';
+import { BucketDrawer, type BucketSelection } from './BucketDrawer';
 
 export function TeamOverviewPage() {
   const rawPeople = useActivePeople();
@@ -79,6 +80,18 @@ export function TeamOverviewPage() {
   const effectiveManagerFilter = filterStillApplies ? managerFilter : null;
 
   const noPeopleAtAll = allPeople.length === 0;
+
+  const [activeBucket, setActiveBucket] = useState<BucketSelection | null>(null);
+
+  // When the cohort changes (manager slicer flips, cycle changes), the cached
+  // bucket personIds become stale — close the drawer so the user re-selects.
+  useEffect(() => {
+    setActiveBucket(null);
+  }, [effectiveManagerFilter, cycle]);
+
+  function handleBucketSelect(next: BucketSelection) {
+    setActiveBucket((prev) => (prev?.id === next.id ? null : next));
+  }
 
   return (
     <div className="space-y-7">
@@ -178,30 +191,52 @@ export function TeamOverviewPage() {
             <SlicedToZero />
           ) : (
             <>
-              <SummaryStrip agg={agg} />
+              <SummaryStrip
+                agg={agg}
+                activeBucketId={activeBucket?.id ?? null}
+                onSelect={handleBucketSelect}
+              />
 
               <div className="space-y-4">
                 <div className="grid gap-4 lg:grid-cols-2">
-                  <LevelDistributionChart buckets={agg.levelBuckets} />
-                  <LevelByRiskChart buckets={agg.levelBuckets} />
+                  <LevelDistributionChart
+                    buckets={agg.levelBuckets}
+                    activeBucketId={activeBucket?.id ?? null}
+                    onSelect={handleBucketSelect}
+                  />
+                  <LevelByRiskChart
+                    buckets={agg.levelBuckets}
+                    activeBucketId={activeBucket?.id ?? null}
+                    onSelect={handleBucketSelect}
+                  />
                 </div>
 
                 <div className="grid gap-4 lg:grid-cols-2">
                   <TimeInLevelChart
                     buckets={agg.timeInLevel.buckets}
                     excluded={agg.timeInLevel.excludedNoStartDate}
+                    activeBucketId={activeBucket?.id ?? null}
+                    onSelect={handleBucketSelect}
                   />
                   <TenureChart
                     buckets={agg.tenure.buckets}
                     excluded={agg.tenure.excludedNoStartDate}
+                    activeBucketId={activeBucket?.id ?? null}
+                    onSelect={handleBucketSelect}
                   />
                 </div>
 
-                <VelocityMixChart buckets={agg.velocityMix.buckets} />
+                <VelocityMixChart
+                  buckets={agg.velocityMix.buckets}
+                  activeBucketId={activeBucket?.id ?? null}
+                  onSelect={handleBucketSelect}
+                />
 
                 <LocationChart
                   buckets={agg.locations.buckets}
                   excluded={agg.locations.excludedNoLocation}
+                  activeBucketId={activeBucket?.id ?? null}
+                  onSelect={handleBucketSelect}
                 />
               </div>
 
@@ -215,6 +250,13 @@ export function TeamOverviewPage() {
           )}
         </>
       )}
+
+      <BucketDrawer
+        selection={activeBucket}
+        onClose={() => setActiveBucket(null)}
+        allPeople={allPeople}
+        tdMap={tdMap}
+      />
     </div>
   );
 }
