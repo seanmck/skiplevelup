@@ -50,6 +50,7 @@ function useNavItems(): NavItemSpec[] {
     { to: '/promos',     label: 'Promos' },
     { to: '/former',     label: 'Former' },
     { to: '/settings',   label: 'Settings' },
+    { to: '/help',       label: 'Help' },
   ];
 }
 
@@ -69,6 +70,7 @@ function pageBreadcrumb(pathname: string): string {
   if (pathname.startsWith('/promos')) return 'Promos';
   if (pathname.startsWith('/former')) return 'Former';
   if (pathname.startsWith('/settings')) return 'Settings';
+  if (pathname.startsWith('/help')) return 'Help';
   if (pathname.startsWith('/person/')) return 'Person';
   return '';
 }

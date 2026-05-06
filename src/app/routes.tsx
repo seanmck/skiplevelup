@@ -11,6 +11,7 @@ import { CheckInsPage } from '../features/checkins/CheckInsPage';
 import { FollowUpsPage } from '../features/followups/FollowUpsPage';
 import { MeetingModePage } from '../features/talent-discussion/MeetingModePage';
 import { TeamOverviewPage } from '../features/team-overview/TeamOverviewPage';
+import { HelpPage } from '../features/help/HelpPage';
 
 export const routes: RouteObject[] = [
   {
@@ -27,6 +28,7 @@ export const routes: RouteObject[] = [
       { path: '/talent-discussion/overview', element: <TeamOverviewPage /> },
       { path: '/talent-discussion/meeting', element: <MeetingModePage /> },
       { path: '/settings', element: <SettingsPage /> },
+      { path: '/help', element: <HelpPage /> },
       { path: '/former', element: <FormerList /> },
     ],
   },

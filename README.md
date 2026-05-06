@@ -31,6 +31,10 @@ Directors, VPs, and SVPs managing 50-200+ people lose critical context between i
 
 All data stays in your browser. No accounts, no servers, no data leaving your machine.
 
+## Using the App
+
+New here? Read the **[User Guide](docs/USER_GUIDE.md)** — a self-serve walkthrough from first install to running quarterly talent discussions.
+
 ## Getting Started
 
 ```bash
