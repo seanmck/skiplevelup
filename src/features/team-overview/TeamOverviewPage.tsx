@@ -254,7 +254,7 @@ export function TeamOverviewPage() {
       <BucketDrawer
         selection={activeBucket}
         onClose={() => setActiveBucket(null)}
-        allPeople={allPeople}
+        allPeople={rawPeople}
         tdMap={tdMap}
       />
     </div>

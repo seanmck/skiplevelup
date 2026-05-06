@@ -14,10 +14,10 @@ export interface VelocityResult {
 
 /**
  * Infer the level before a promotion target by decrementing the trailing number.
- * e.g. "L63" → "L62", "IC5" → "IC4". Returns null if the pattern doesn't match.
+ * e.g. "L63" → "L62", "IC5" → "IC4", "65" → "64". Returns null if the pattern doesn't match.
  */
 function inferPriorLevel(level: string): string | null {
-  const match = level.match(/^(.+?)(\d+)$/);
+  const match = level.match(/^(\D*)(\d+)$/);
   if (!match) return null;
   const num = parseInt(match[2], 10);
   if (num <= 0) return null;
@@ -29,9 +29,11 @@ function inferPriorLevel(level: string): string | null {
 const TERMINAL_LEVEL_THRESHOLD = 64;
 function isTerminalLevel(level: string | null): boolean {
   if (!level) return false;
-  const match = level.match(/^(.+?)(\d+)$/);
+  // Match the first digit run so bare-numeric levels ("65") and prefixed
+  // forms ("L65", "IC5") both extract the full level number.
+  const match = level.match(/\d+/);
   if (!match) return false;
-  return parseInt(match[2], 10) >= TERMINAL_LEVEL_THRESHOLD;
+  return parseInt(match[0], 10) >= TERMINAL_LEVEL_THRESHOLD;
 }
 
 function monthsBetween(a: Date, b: Date): number {

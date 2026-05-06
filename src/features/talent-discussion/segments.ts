@@ -6,12 +6,14 @@ export type Segment =
   | 'stars'
   | 'promos'
   | 'attrition'
+  | 'other'
   | 'notDiscussed';
 
 export const SEGMENT_ORDER: Segment[] = [
   'tops',
   'bottoms',
   'stars',
+  'other',
   'promos',
   'attrition',
   'notDiscussed',
@@ -23,6 +25,7 @@ export const SEGMENT_LABEL: Record<Segment, string> = {
   stars: 'Stars',
   promos: 'Promos',
   attrition: 'Attrition Risks',
+  other: 'Other',
   notDiscussed: 'Not yet discussed',
 };
 
@@ -32,6 +35,7 @@ export interface SegmentMembership {
   stars: boolean;
   promos: boolean;
   attrition: boolean;
+  other: boolean;
   notDiscussed: boolean;
 }
 
@@ -47,6 +51,7 @@ export function classifyPerson(
     stars: cat === 'special',
     promos: !!person.promoTimeline,
     attrition: risk === 'high' || risk === 'medium',
+    other: cat !== 'top' && cat !== 'bottom' && cat !== 'special',
     notDiscussed: !td,
   };
 }
@@ -56,7 +61,7 @@ export function countsBySegment(
   tdMap: Map<number, TalentDiscussion>,
 ): Record<Segment, number> {
   const c: Record<Segment, number> = {
-    tops: 0, bottoms: 0, stars: 0, promos: 0, attrition: 0, notDiscussed: 0,
+    tops: 0, bottoms: 0, stars: 0, promos: 0, attrition: 0, other: 0, notDiscussed: 0,
   };
   for (const p of people) {
     if (p.id === undefined) continue;

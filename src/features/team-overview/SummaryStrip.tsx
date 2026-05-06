@@ -48,12 +48,6 @@ export function SummaryStrip({ agg, activeBucketId, onSelect }: Props) {
       alert: agg.highRiskCount > 0,
     },
     {
-      metric: 'stalled',
-      label: 'Stalled',
-      value: String(agg.stalledCount),
-      alert: agg.stalledCount > 0,
-    },
-    {
       metric: 'promoted-12mo',
       label: 'Promoted (12mo)',
       value: fmtCountPct(agg.promotedLast12Count, agg.total),
@@ -62,7 +56,7 @@ export function SummaryStrip({ agg, activeBucketId, onSelect }: Props) {
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
       {tiles.map((t) => {
         const color = t.alert
           ? 'var(--color-signal)'

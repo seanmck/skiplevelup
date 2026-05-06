@@ -1,7 +1,11 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import type { Segment } from './segments';
 import { SEGMENT_LABEL, SEGMENT_ORDER } from './segments';
 import { listReviewCycleOptions } from './useActiveCycle';
+
+// Segments where a visual separator should appear before the chip, splitting
+// the strip into talent-category, promos, attrition, and not-yet-discussed groups.
+const DIVIDER_BEFORE: Set<Segment> = new Set(['promos', 'attrition', 'notDiscussed']);
 
 interface Props {
   cycle: string;
@@ -18,6 +22,7 @@ const SEGMENT_TONE: Record<Segment, string> = {
   stars: 'cs-chip-cedar',
   promos: 'cs-chip',
   attrition: 'cs-chip-signal',
+  other: 'cs-chip',
   notDiscussed: 'cs-chip-mist',
 };
 
@@ -71,17 +76,29 @@ export function CalibrationHeader({
           const isActive = seg === activeSegment;
           const cls = isActive ? 'cs-chip cs-chip-active' : `cs-chip ${SEGMENT_TONE[seg]}`;
           return (
-            <button
-              key={seg}
-              onClick={() => onSegmentChange(seg)}
-              className={cls}
-              style={{ cursor: 'pointer' }}
-            >
-              <span>{SEGMENT_LABEL[seg]}</span>
-              <span className="cs-mono" style={{ fontSize: '11px', opacity: 0.85 }}>
-                {counts[seg]}
-              </span>
-            </button>
+            <Fragment key={seg}>
+              {DIVIDER_BEFORE.has(seg) && (
+                <span
+                  aria-hidden
+                  style={{
+                    width: '1px',
+                    alignSelf: 'stretch',
+                    background: 'var(--color-rule)',
+                    margin: '0 4px',
+                  }}
+                />
+              )}
+              <button
+                onClick={() => onSegmentChange(seg)}
+                className={cls}
+                style={{ cursor: 'pointer' }}
+              >
+                <span>{SEGMENT_LABEL[seg]}</span>
+                <span className="cs-mono" style={{ fontSize: '11px', opacity: 0.85 }}>
+                  {counts[seg]}
+                </span>
+              </button>
+            </Fragment>
           );
         })}
       </div>

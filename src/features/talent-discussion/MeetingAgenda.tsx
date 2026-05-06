@@ -19,6 +19,16 @@ interface Props {
   onLevelDirChange: (next: 'asc' | 'desc') => void;
   managerFilter: number | null;
   onManagerFilterChange: (next: number | null) => void;
+  timelineFilter: string | null;
+  onTimelineFilterChange: (next: string | null) => void;
+}
+
+// "2026-03" → "Mar 2026". Falls through unchanged for legacy/free-form values.
+function formatTimelineLabel(value: string): string {
+  const m = value.match(/^(\d{4})-(\d{1,2})$/);
+  if (!m) return value;
+  const d = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, 1);
+  return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 }
 
 const RISK_TONE: Record<string, string> = {
@@ -37,6 +47,8 @@ export function MeetingAgenda({
   onLevelDirChange,
   managerFilter,
   onManagerFilterChange,
+  timelineFilter,
+  onTimelineFilterChange,
 }: Props) {
   const peopleById = useMemo(() => {
     const m = new Map<number, Person>();
@@ -60,10 +72,30 @@ export function MeetingAgenda({
     return list;
   }, [people, peopleById]);
 
+  // Distinct promo timelines among people in this segment, sorted chronologically
+  // (YYYY-MM values first, free-form/legacy strings appended).
+  const timelinesInSegment = useMemo(() => {
+    if (segment !== 'promos') return [];
+    const set = new Set<string>();
+    for (const p of people) {
+      if (p.promoTimeline) set.add(p.promoTimeline);
+    }
+    return Array.from(set).sort((a, b) => {
+      const aIso = /^\d{4}-\d{1,2}$/.test(a);
+      const bIso = /^\d{4}-\d{1,2}$/.test(b);
+      if (aIso && bIso) return a.localeCompare(b);
+      if (aIso) return -1;
+      if (bIso) return 1;
+      return a.localeCompare(b);
+    });
+  }, [segment, people]);
+
   const filtered = useMemo(() => {
-    if (managerFilter === null) return people;
-    return people.filter((p) => p.managerId === managerFilter);
-  }, [people, managerFilter]);
+    let list = people;
+    if (managerFilter !== null) list = list.filter((p) => p.managerId === managerFilter);
+    if (timelineFilter !== null) list = list.filter((p) => p.promoTimeline === timelineFilter);
+    return list;
+  }, [people, managerFilter, timelineFilter]);
 
   const groups = useMemo(() => {
     const sorted = sortPeopleForAgenda(filtered, segment, levelDir);
@@ -107,6 +139,26 @@ export function MeetingAgenda({
               <option key={m.id} value={m.id}>{m.name}</option>
             ))}
           </select>
+          {segment === 'promos' && timelinesInSegment.length > 0 && (
+            <select
+              value={timelineFilter ?? ''}
+              onChange={(e) =>
+                onTimelineFilterChange(e.target.value === '' ? null : e.target.value)
+              }
+              className="cs-mono px-2 py-1.5 text-[11px]"
+              style={{
+                background: 'var(--color-paper)',
+                border: '1px solid var(--color-rule)',
+                borderRadius: '2px',
+                color: 'var(--color-ink)',
+              }}
+            >
+              <option value="">All timelines</option>
+              {timelinesInSegment.map((t) => (
+                <option key={t} value={t}>{formatTimelineLabel(t)}</option>
+              ))}
+            </select>
+          )}
         </div>
       </div>
 

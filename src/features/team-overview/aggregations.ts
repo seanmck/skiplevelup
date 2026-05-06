@@ -69,13 +69,11 @@ export type SummaryMetric =
   | 'tops'
   | 'bottoms'
   | 'high-risk'
-  | 'stalled'
   | 'promoted-12mo';
 
 export interface CohortAggregations {
   total: number;
   highRiskCount: number;
-  stalledCount: number;
   locationCount: number;
   topsCount: number;
   bottomsCount: number;
@@ -340,7 +338,6 @@ export function computeAggregations(
   return {
     total,
     highRiskCount,
-    stalledCount: velPeople.stalled.length,
     locationCount: locPeople.size,
     topsCount,
     bottomsCount,
@@ -350,7 +347,6 @@ export function computeAggregations(
       tops: topsIds,
       bottoms: bottomsIds,
       'high-risk': highRiskIds,
-      stalled: velPeople.stalled,
       'promoted-12mo': Array.from(promotedIds),
     },
     levelBuckets,

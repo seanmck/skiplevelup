@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useActivePeople } from '../../db/hooks/usePeople';
 import { useTalentDiscussionsForCycle } from '../../db/hooks/useTalentDiscussionsForCycle';
+import { useManagerDataSettings } from '../../shared/ManagerDataContext';
 import { CalibrationHeader } from './CalibrationHeader';
 import { MeetingAgenda } from './MeetingAgenda';
 import { MeetingPersonDetail } from './MeetingPersonDetail';
@@ -14,12 +15,24 @@ import {
 import { useActiveCycle } from './useActiveCycle';
 
 export function MeetingModePage() {
-  const allPeople = useActivePeople();
+  const rawPeople = useActivePeople();
+  const { hideManagerData, managerIds } = useManagerDataSettings();
+
+  // Manager Review mode strips out anyone referenced as a manager — the
+  // discussion is for the population being reviewed, not the reviewers.
+  const allPeople = useMemo(
+    () =>
+      hideManagerData
+        ? rawPeople.filter((p) => p.id === undefined || !managerIds.has(p.id))
+        : rawPeople,
+    [rawPeople, hideManagerData, managerIds],
+  );
 
   const [cycle, setCycle] = useActiveCycle();
   const [segment, setSegment] = useState<Segment>('tops');
   const [levelDir, setLevelDir] = useState<'asc' | 'desc'>('asc');
   const [managerFilter, setManagerFilter] = useState<number | null>(null);
+  const [timelineFilter, setTimelineFilter] = useState<string | null>(null);
   const [selectedPersonId, setSelectedPersonId] = useState<number | null>(null);
 
   const personIds = useMemo(
@@ -36,15 +49,17 @@ export function MeetingModePage() {
   );
 
   // Filtered + sorted list as it appears in the agenda; drives prev/next.
-  // Manager filter is silently dropped if it no longer applies to the current segment.
+  // Slicer filters are silently dropped if they no longer apply to the current segment.
   const orderedAgenda = useMemo(() => {
-    const filterStillApplies =
+    const managerApplies =
       managerFilter !== null && peopleInCurrentSegment.some((p) => p.managerId === managerFilter);
-    const filtered = filterStillApplies
-      ? peopleInCurrentSegment.filter((p) => p.managerId === managerFilter)
-      : peopleInCurrentSegment;
+    const timelineApplies =
+      timelineFilter !== null && peopleInCurrentSegment.some((p) => p.promoTimeline === timelineFilter);
+    let filtered = peopleInCurrentSegment;
+    if (managerApplies) filtered = filtered.filter((p) => p.managerId === managerFilter);
+    if (timelineApplies) filtered = filtered.filter((p) => p.promoTimeline === timelineFilter);
     return sortPeopleForAgenda(filtered, segment, levelDir);
-  }, [peopleInCurrentSegment, managerFilter, segment, levelDir]);
+  }, [peopleInCurrentSegment, managerFilter, timelineFilter, segment, levelDir]);
 
   // Effective selection — if the user's pick is no longer in the current ordered
   // list (e.g. they switched segments, or the person was recategorized), fall
@@ -94,6 +109,7 @@ export function MeetingModePage() {
           setSegment(next);
           setSelectedPersonId(null);
           setManagerFilter(null);
+          setTimelineFilter(null);
         }}
         tabs={<TalentDiscussionTabs />}
       />
@@ -102,7 +118,7 @@ export function MeetingModePage() {
         <MeetingAgenda
           segment={segment}
           people={peopleInCurrentSegment}
-          allPeople={allPeople}
+          allPeople={rawPeople}
           tdMap={tdMap}
           selectedPersonId={effectivePersonId}
           onSelect={setSelectedPersonId}
@@ -110,12 +126,14 @@ export function MeetingModePage() {
           onLevelDirChange={setLevelDir}
           managerFilter={managerFilter}
           onManagerFilterChange={setManagerFilter}
+          timelineFilter={timelineFilter}
+          onTimelineFilterChange={setTimelineFilter}
         />
 
         {selectedPerson && selectedPerson.id !== undefined ? (
           <MeetingPersonDetail
             person={selectedPerson}
-            allPeople={allPeople}
+            allPeople={rawPeople}
             td={tdMap.get(selectedPerson.id)}
             cycle={cycle}
             onPrev={handlePrev}
