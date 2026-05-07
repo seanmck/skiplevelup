@@ -258,7 +258,7 @@ function DraggablePersonCard({ item }: { item: { person: Person; detail?: string
   );
 }
 
-// ── Stats Tab ──
+// ── Levels Tab ──
 
 interface PromoRecord {
   person: Person;
@@ -268,13 +268,17 @@ interface PromoRecord {
   manager?: Person;
 }
 
-function buildPromoRecords(rewards: Reward[], people: Person[]): PromoRecord[] {
+function buildPromoRecords(
+  rewards: Reward[],
+  people: Person[]
+): { records: PromoRecord[]; dataStart: Date | null } {
   const peopleById = new Map(people.map((p) => [p.id!, p]));
   const promos = rewards
     .filter((r) => r.type === 'promotion' && r.note)
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-  // Group by person to find previous promo
+  const dataStart = promos.length > 0 ? new Date(promos[0].date) : null;
+
   const byPerson = new Map<number, Reward[]>();
   for (const r of promos) {
     const list = byPerson.get(r.personId) ?? [];
@@ -296,10 +300,17 @@ function buildPromoRecords(rewards: Reward[], people: Person[]): PromoRecord[] {
       monthsSincePrev = Math.round(
         (new Date(r.date).getTime() - new Date(prev.date).getTime()) / (1000 * 60 * 60 * 24 * 30)
       );
-    } else if (person.since) {
-      monthsSincePrev = Math.round(
-        (new Date(r.date).getTime() - new Date(person.since).getTime()) / (1000 * 60 * 60 * 24 * 30)
-      );
+    } else if (person.since && dataStart) {
+      // Only use hire date as the "previous level" anchor when the person was hired
+      // within our reward-data window. Earlier hires likely had promos before our
+      // data starts; falling back to `since` would measure the data window rather
+      // than real time-at-previous-level.
+      const sinceDate = new Date(person.since);
+      if (sinceDate.getTime() >= dataStart.getTime()) {
+        monthsSincePrev = Math.round(
+          (new Date(r.date).getTime() - sinceDate.getTime()) / (1000 * 60 * 60 * 24 * 30)
+        );
+      }
     }
 
     const manager = person.managerId ? peopleById.get(person.managerId) : undefined;
@@ -313,52 +324,116 @@ function buildPromoRecords(rewards: Reward[], people: Person[]): PromoRecord[] {
     });
   }
 
-  return records;
+  return { records, dataStart };
 }
 
-type SortField = 'name' | 'team' | 'manager' | 'months' | 'date';
+interface LevelAggregate {
+  level: string;
+  n: number;
+  min: number | null;
+  max: number | null;
+  median: number | null;
+  mean: number | null;
+  stddev: number | null;
+}
+
+function levelNum(level: string): number {
+  return parseInt(level.replace(/\D/g, ''), 10) || 0;
+}
+
+function computeLevelAggregates(records: PromoRecord[]): LevelAggregate[] {
+  const byLevel = new Map<string, PromoRecord[]>();
+  for (const r of records) {
+    const list = byLevel.get(r.level) ?? [];
+    list.push(r);
+    byLevel.set(r.level, list);
+  }
+
+  const aggregates: LevelAggregate[] = [];
+  for (const [level, recs] of byLevel) {
+    const durations = recs
+      .map((r) => r.monthsSincePrev)
+      .filter((m): m is number => m !== null);
+    const n = recs.length;
+    let min: number | null = null;
+    let max: number | null = null;
+    let median: number | null = null;
+    let mean: number | null = null;
+    let stddev: number | null = null;
+
+    if (durations.length > 0) {
+      min = Math.min(...durations);
+      max = Math.max(...durations);
+      const meanRaw = durations.reduce((a, b) => a + b, 0) / durations.length;
+      mean = Math.round(meanRaw);
+      const sorted = [...durations].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      median = sorted.length % 2 !== 0
+        ? sorted[mid]
+        : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+
+      if (durations.length >= 2) {
+        const variance = durations.reduce((acc, x) => acc + (x - meanRaw) ** 2, 0) / (durations.length - 1);
+        stddev = Math.round(Math.sqrt(variance) * 10) / 10;
+      }
+    }
+
+    aggregates.push({ level, n, min, max, median, mean, stddev });
+  }
+
+  aggregates.sort((a, b) => levelNum(a.level) - levelNum(b.level));
+  return aggregates;
+}
+
+type DetailSortField = 'name' | 'team' | 'manager' | 'months' | 'date';
 type SortDir = 'asc' | 'desc';
 
-function PromoStats({ rewards, people }: { rewards: Reward[]; people: Person[] }) {
-  const allRecords = buildPromoRecords(rewards, people);
+function LevelsTab({ rewards, people }: { rewards: Reward[]; people: Person[] }) {
+  const { records: allRecords, dataStart } = buildPromoRecords(rewards, people);
+  const aggregates = computeLevelAggregates(allRecords);
 
-  // Get unique levels
-  const levels = [...new Set(allRecords.map((r) => r.level))].sort(
-    (a, b) => {
-      const na = parseInt(a.replace(/\D/g, ''), 10) || 0;
-      const nb = parseInt(b.replace(/\D/g, ''), 10) || 0;
-      return na - nb;
+  const excludedCount = allRecords.filter((r) => r.monthsSincePrev === null).length;
+
+  // Default selection: level with the most promos (ties broken by highest level number)
+  const defaultLevel = (() => {
+    if (aggregates.length === 0) return '';
+    let best = aggregates[0];
+    for (const a of aggregates) {
+      if (a.n > best.n || (a.n === best.n && levelNum(a.level) > levelNum(best.level))) {
+        best = a;
+      }
     }
-  );
+    return best.level;
+  })();
 
-  const [selectedLevel, setSelectedLevel] = useState(levels[levels.length - 1] ?? '');
-  const [sortField, setSortField] = useState<SortField>('date');
-  const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const [selectedLevel, setSelectedLevel] = useState<string | null>(defaultLevel);
+  const [sortField, setSortField] = useState<DetailSortField>('months');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [filterText, setFilterText] = useState('');
 
-  const filtered = allRecords.filter((r) => r.level === selectedLevel);
+  if (aggregates.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed border-border p-16 text-center italic text-warm-gray">
+        No promotion data yet. Add promotions in the Rewards section of the History tab.
+      </div>
+    );
+  }
 
-  // Compute stats
-  const durations = filtered
-    .map((r) => r.monthsSincePrev)
-    .filter((m): m is number => m !== null);
-
-  const fastest = durations.length > 0 ? Math.min(...durations) : null;
-  const slowest = durations.length > 0 ? Math.max(...durations) : null;
-  const mean = durations.length > 0 ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) : null;
-  const median = durations.length > 0
-    ? (() => {
-        const sorted = [...durations].sort((a, b) => a - b);
-        const mid = Math.floor(sorted.length / 2);
-        return sorted.length % 2 !== 0 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
-      })()
+  const activeLevel = selectedLevel && aggregates.some((a) => a.level === selectedLevel)
+    ? selectedLevel
     : null;
 
-  const fastestRecord = fastest !== null ? filtered.find((r) => r.monthsSincePrev === fastest) : null;
-  const slowestRecord = slowest !== null ? filtered.find((r) => r.monthsSincePrev === slowest) : null;
+  const globalMax = Math.max(0, ...aggregates.map((a) => a.max ?? 0));
+  const scaleMax = globalMax * 1.05;
 
-  // Sort & filter table
-  const tableData = filtered
+  const tickInterval = scaleMax > 72 ? 24 : 12;
+  const ticks: number[] = [];
+  for (let t = tickInterval; t <= scaleMax; t += tickInterval) ticks.push(t);
+
+  const detailRecords = activeLevel
+    ? allRecords.filter((r) => r.level === activeLevel)
+    : [];
+  const tableData = detailRecords
     .filter((r) => {
       if (!filterText) return true;
       const q = filterText.toLowerCase();
@@ -380,7 +455,7 @@ function PromoStats({ rewards, people }: { rewards: Reward[]; people: Person[] }
       return sortDir === 'asc' ? cmp : -cmp;
     });
 
-  function handleSort(field: SortField) {
+  function handleSort(field: DetailSortField) {
     if (sortField === field) {
       setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
     } else {
@@ -389,132 +464,134 @@ function PromoStats({ rewards, people }: { rewards: Reward[]; people: Person[] }
     }
   }
 
-  const arrow = (field: SortField) => {
+  const arrow = (field: DetailSortField) => {
     if (sortField !== field) return '';
-    return sortDir === 'asc' ? ' \u2191' : ' \u2193';
+    return sortDir === 'asc' ? ' ↑' : ' ↓';
   };
 
-  if (levels.length === 0) {
-    return (
-      <div className="rounded-lg border border-dashed border-border p-16 text-center italic text-warm-gray">
-        No promotion data yet. Add promotions in the Rewards section of the History tab.
-      </div>
-    );
-  }
-
   return (
-    <section className="space-y-6">
-      {/* Level selector */}
-      <div className="flex items-center gap-3">
-        <label className="text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
-          Target Level
-        </label>
-        <select
-          value={selectedLevel}
-          onChange={(e) => setSelectedLevel(e.target.value)}
-          className="rounded border border-border bg-cream-card px-3 py-2 font-mono text-sm text-walnut focus:border-gold focus:outline-none"
-        >
-          {levels.map((l) => (
-            <option key={l} value={l}>{l} ({allRecords.filter((r) => r.level === l).length} promos)</option>
-          ))}
-        </select>
+    <section className="space-y-8">
+      {/* Levels overview */}
+      <div>
+        <h2 className="cs-display text-lg text-walnut">Time at previous level</h2>
+        <p className="text-xs text-warm-gray">
+          Months between consecutive promotions, by target level.
+        </p>
+        {dataStart && (
+          <p className="mb-4 text-xs text-warm-gray/70">
+            Reward data starts {dataStart.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}.
+            {excludedCount > 0 && (
+              <>
+                {' '}
+                {excludedCount} {excludedCount === 1 ? 'promo is' : 'promos are'} excluded from
+                stats — first-on-record promos for people hired before the data window.
+              </>
+            )}
+          </p>
+        )}
+        {!dataStart && <div className="mb-4" />}
+        <div className="overflow-hidden rounded-lg border border-border">
+          <table className="w-full">
+            <thead className="bg-cream-card">
+              <tr>
+                <th className="px-4 py-2.5 text-left text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">Level</th>
+                <th className="px-2 py-2.5 text-right text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">n</th>
+                <th className="px-2 py-2.5 text-right text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">Min</th>
+                <th className="px-2 py-2.5 text-right text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">Median</th>
+                <th className="px-2 py-2.5 text-right text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">Mean</th>
+                <th className="px-2 py-2.5 text-right text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">Max</th>
+                <th className="px-2 py-2.5 text-right text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">StdDev</th>
+              </tr>
+            </thead>
+            <tbody>
+              {aggregates.map((a) => {
+                const isSelected = a.level === activeLevel;
+                return (
+                  <tr
+                    key={a.level}
+                    onClick={() => setSelectedLevel((cur) => (cur === a.level ? null : a.level))}
+                    className={`cursor-pointer border-t border-border/60 border-l-[3px] transition-colors ${
+                      isSelected
+                        ? 'bg-cream-card border-l-walnut'
+                        : 'border-l-transparent hover:bg-cream-card/50'
+                    }`}
+                  >
+                    <td className="px-4 py-3">
+                      <span className="cs-display text-2xl text-walnut">{a.level}</span>
+                    </td>
+                    <td className="px-2 py-3 text-right font-mono text-sm text-warm-gray">{a.n}</td>
+                    <td className="px-2 py-3 text-right font-mono text-sm text-sage">
+                      {a.min !== null ? a.min : '—'}
+                    </td>
+                    <td className="px-2 py-3 text-right font-mono text-sm font-semibold text-walnut">
+                      {a.median !== null ? a.median : '—'}
+                    </td>
+                    <td className="px-2 py-3 text-right font-mono text-sm text-warm-gray">
+                      {a.mean !== null ? a.mean : '—'}
+                    </td>
+                    <td className="px-2 py-3 text-right font-mono text-sm text-terracotta">
+                      {a.max !== null ? a.max : '—'}
+                    </td>
+                    <td className="px-2 py-3 text-right font-mono text-sm text-warm-gray">
+                      {a.stddev !== null ? a.stddev.toFixed(1) : '—'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      {/* Stat cards */}
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div className="rounded-lg border border-border bg-cream-card p-4">
-          <p className="text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">Fastest</p>
-          <p className="mt-1 font-mono text-lg font-medium text-sage">
-            {fastest !== null ? `${fastest}mo` : '—'}
-          </p>
-          {fastestRecord && (
-            <Link to={`/person/${fastestRecord.person.id}`} className="mt-1 block text-xs text-warm-gray hover:text-walnut transition-colors">
-              {fastestRecord.person.name}
-              <span className="text-warm-gray/60"> · {fastestRecord.date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</span>
-            </Link>
-          )}
-        </div>
-        <div className="rounded-lg border border-border bg-cream-card p-4">
-          <p className="text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">Slowest</p>
-          <p className="mt-1 font-mono text-lg font-medium text-terracotta">
-            {slowest !== null ? `${slowest}mo` : '—'}
-          </p>
-          {slowestRecord && (
-            <Link to={`/person/${slowestRecord.person.id}`} className="mt-1 block text-xs text-warm-gray hover:text-walnut transition-colors">
-              {slowestRecord.person.name}
-              <span className="text-warm-gray/60"> · {slowestRecord.date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</span>
-            </Link>
-          )}
-        </div>
-        <div className="rounded-lg border border-border bg-cream-card p-4">
-          <p className="text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">Mean</p>
-          <p className="mt-1 font-mono text-lg font-medium text-walnut">
-            {mean !== null ? `${mean}mo` : '—'}
-          </p>
-          <p className="mt-1 text-xs text-warm-gray/60">{durations.length} data points</p>
-        </div>
-        <div className="rounded-lg border border-border bg-cream-card p-4">
-          <p className="text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">Median</p>
-          <p className="mt-1 font-mono text-lg font-medium text-walnut">
-            {median !== null ? `${median}mo` : '—'}
-          </p>
-        </div>
-      </div>
-
-      {/* Table */}
-      {filtered.length > 0 && (
-        <div>
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
-              All Promotions to {selectedLevel}
-              <span className="ml-1 normal-case tracking-normal text-warm-gray/60">({filtered.length})</span>
-            </h3>
-            <input
-              type="text"
-              value={filterText}
-              onChange={(e) => setFilterText(e.target.value)}
-              placeholder="Filter..."
-              className="rounded border border-border bg-cream px-3 py-1.5 text-xs text-walnut placeholder:text-warm-gray/50 focus:border-gold focus:outline-none w-48"
-            />
+      {/* Detail table */}
+      {activeLevel && (
+      <div>
+        <div className="mb-3 flex items-end justify-between gap-4">
+          <div>
+            <h2 className="cs-display text-lg text-walnut">Promotions to {activeLevel}</h2>
+            <p className="text-xs text-warm-gray">
+              {detailRecords.length} historical {detailRecords.length === 1 ? 'promo' : 'promos'}
+            </p>
           </div>
-          <div className="overflow-auto rounded border border-border">
-            <table className="w-full text-sm">
-              <thead className="bg-cream-card">
+          <input
+            type="text"
+            value={filterText}
+            onChange={(e) => setFilterText(e.target.value)}
+            placeholder="Filter..."
+            className="w-48 rounded border border-border bg-cream px-3 py-1.5 text-xs text-walnut placeholder:text-warm-gray/50 focus:border-gold focus:outline-none"
+          />
+        </div>
+        <LevelDistribution records={detailRecords} scaleMax={scaleMax} ticks={ticks} />
+        <div className="overflow-auto rounded border border-border">
+          <table className="w-full text-sm">
+            <thead className="bg-cream-card">
+              <tr>
+                <th onClick={() => handleSort('name')} className="cursor-pointer px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray hover:text-walnut">
+                  Name{arrow('name')}
+                </th>
+                <th onClick={() => handleSort('team')} className="cursor-pointer px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray hover:text-walnut">
+                  Team{arrow('team')}
+                </th>
+                <th onClick={() => handleSort('manager')} className="cursor-pointer px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray hover:text-walnut">
+                  Manager{arrow('manager')}
+                </th>
+                <th onClick={() => handleSort('months')} className="cursor-pointer px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray hover:text-walnut">
+                  Months{arrow('months')}
+                </th>
+                <th onClick={() => handleSort('date')} className="cursor-pointer px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray hover:text-walnut">
+                  Date{arrow('date')}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {tableData.length === 0 ? (
                 <tr>
-                  <th
-                    onClick={() => handleSort('name')}
-                    className="cursor-pointer px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray hover:text-walnut"
-                  >
-                    Name{arrow('name')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('team')}
-                    className="cursor-pointer px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray hover:text-walnut"
-                  >
-                    Team{arrow('team')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('manager')}
-                    className="cursor-pointer px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray hover:text-walnut"
-                  >
-                    Manager{arrow('manager')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('months')}
-                    className="cursor-pointer px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray hover:text-walnut"
-                  >
-                    Time{arrow('months')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('date')}
-                    className="cursor-pointer px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray hover:text-walnut"
-                  >
-                    Date{arrow('date')}
-                  </th>
+                  <td colSpan={5} className="px-3 py-6 text-center text-xs italic text-warm-gray">
+                    {filterText ? 'No matches.' : 'No promotions to this level yet.'}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {tableData.map((r, i) => (
+              ) : (
+                tableData.map((r, i) => (
                   <tr key={i} className="border-t border-border/60 hover:bg-cream-card/50">
                     <td className="px-3 py-2">
                       <Link to={`/person/${r.person.id}`} className="font-medium text-walnut hover:text-gold transition-colors">
@@ -536,17 +613,73 @@ function PromoStats({ rewards, people }: { rewards: Reward[]; people: Person[] }
                       {r.date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
+      </div>
       )}
     </section>
   );
 }
 
-type PromoTab = 'projected' | 'completed' | 'stats' | 'review';
+function LevelDistribution({
+  records,
+  scaleMax,
+  ticks,
+}: {
+  records: PromoRecord[];
+  scaleMax: number;
+  ticks: number[];
+}) {
+  const measured = records.filter((r) => r.monthsSincePrev !== null);
+  if (measured.length === 0 || scaleMax === 0) return null;
+
+  return (
+    <div className="mb-4 rounded-lg border border-border bg-cream-card/50 px-6 pt-6 pb-3">
+      <div className="relative h-10 w-full">
+        {/* axis line */}
+        <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-border" />
+        {/* tick guides */}
+        {ticks.map((t) => (
+          <div
+            key={t}
+            className="absolute top-1/2 h-4 w-px -translate-x-1/2 -translate-y-1/2 bg-warm-gray/25"
+            style={{ left: `${(t / scaleMax) * 100}%` }}
+          />
+        ))}
+        {/* promo dots */}
+        {measured.map((r, i) => {
+          const pct = (r.monthsSincePrev! / scaleMax) * 100;
+          return (
+            <Link
+              key={i}
+              to={`/person/${r.person.id}`}
+              className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-cream bg-walnut/70 transition-colors hover:bg-gold"
+              style={{ left: `${pct}%` }}
+              title={`${r.person.name} · ${r.monthsSincePrev}mo`}
+            />
+          );
+        })}
+      </div>
+      <div className="relative mt-1 h-3 w-full">
+        {ticks.map((t) => (
+          <span
+            key={t}
+            className="absolute top-0 -translate-x-1/2 font-mono text-[10px] text-warm-gray/70"
+            style={{ left: `${(t / scaleMax) * 100}%` }}
+          >
+            {t}
+          </span>
+        ))}
+        <span className="absolute right-0 top-0 font-mono text-[10px] text-warm-gray/70">mo</span>
+      </div>
+    </div>
+  );
+}
+
+type PromoTab = 'projected' | 'completed' | 'levels' | 'review';
 
 export function PromosPage() {
   const [tab, setTab] = useState<PromoTab>('projected');
@@ -590,14 +723,14 @@ export function PromosPage() {
             Completed
           </button>
           <button
-            onClick={() => setTab('stats')}
+            onClick={() => setTab('levels')}
             className={`pb-2.5 text-sm font-medium transition-colors ${
-              tab === 'stats'
+              tab === 'levels'
                 ? 'border-b-2 border-walnut text-walnut'
                 : 'text-warm-gray hover:text-walnut'
             }`}
           >
-            Stats
+            Levels
           </button>
           <button
             onClick={() => setTab('review')}
@@ -614,7 +747,7 @@ export function PromosPage() {
 
       {tab === 'projected' && <ProjectedTimeline people={people} />}
       {tab === 'completed' && <CompletedTimeline rewards={rewards} people={people} />}
-      {tab === 'stats' && <PromoStats rewards={rewards} people={people} />}
+      {tab === 'levels' && <LevelsTab rewards={rewards} people={people} />}
       {tab === 'review' && <ReviewTab people={people} rewards={rewards} />}
     </div>
   );
