@@ -8,6 +8,7 @@ import { Avatar } from '../../shared/Avatar';
 import type { Person, Reward } from '../../types';
 import { ReviewTab } from './ReviewTab';
 import { useManagerDataSettings } from '../../shared/ManagerDataContext';
+import { formatFyLabel, parsePromoTimeline } from './promoTimeline';
 
 interface MonthBucket {
   label: string;
@@ -18,6 +19,15 @@ interface MonthBucket {
 }
 
 const PROMO_MONTHS = [2, 5, 8, 11]; // Mar, Jun, Sep, Dec (0-indexed)
+
+function nextLevelLabel(level: string | undefined | null): string | null {
+  if (!level) return null;
+  const m = level.match(/^([A-Za-z]*)(\d+)$/);
+  if (!m) return null;
+  const prefix = m[1] || 'L';
+  const num = parseInt(m[2], 10);
+  return `${prefix}${num + 1}`;
+}
 
 function getMonthBuckets(monthsBack: number, monthsForward: number): MonthBucket[] {
   const now = new Date();
@@ -88,24 +98,31 @@ function CompletedTimeline({ rewards, people }: { rewards: Reward[]; people: Per
 }
 
 function ProjectedTimeline({ people }: { people: Person[] }) {
-  const buckets = getMonthBuckets(0, 18).filter((b) => {
-    const now = new Date();
-    // Remove months that have already started
-    return b.year > now.getFullYear() || (b.year === now.getFullYear() && b.month > now.getMonth());
-  });
+  const buckets = getMonthBuckets(0, 18)
+    .filter((b) => {
+      const now = new Date();
+      // Remove months that have already started
+      return b.year > now.getFullYear() || (b.year === now.getFullYear() && b.month > now.getMonth());
+    })
+    .map((b) => {
+      const fy = formatFyLabel(b.year, b.month);
+      return fy ? { ...b, value: fy, label: fy } : b;
+    });
   const [dragOverValue, setDragOverValue] = useState<string | null>(null);
 
   for (const bucket of buckets) {
     bucket.people = people
       .filter((p) => {
-        if (!p.promoTimeline) return false;
-        const [y, m] = p.promoTimeline.split('-').map(Number);
-        return y === bucket.year && m - 1 === bucket.month;
+        const parsed = parsePromoTimeline(p.promoTimeline);
+        return parsed?.year === bucket.year && parsed?.month === bucket.month;
       })
-      .map((p) => ({
-        person: p,
-        detail: p.level ? `from ${p.level}` : undefined,
-      }));
+      .map((p) => {
+        const next = nextLevelLabel(p.level);
+        return {
+          person: p,
+          detail: next ? `to ${next}` : undefined,
+        };
+      });
   }
 
   function handleDrop(targetValue: string, e: React.DragEvent) {

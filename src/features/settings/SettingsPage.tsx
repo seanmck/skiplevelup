@@ -3,13 +3,15 @@ import { ImportFlow } from '../import/ImportFlow';
 import { PromoImportFlow } from '../import/PromoImportFlow';
 import { TalentDiscussionPage } from '../talent-discussion/TalentDiscussionPage';
 import { BackupPanel } from '../backup/BackupPanel';
+import { OrgExportPanel } from '../backup/OrgExportPanel';
 
-type SettingsTab = 'import' | 'promos' | 'talent' | 'backup';
+type SettingsTab = 'import' | 'promos' | 'talent' | 'share' | 'backup';
 
 const tabs: { key: SettingsTab; label: string }[] = [
   { key: 'import', label: 'Import People' },
   { key: 'promos', label: 'Import Promos' },
   { key: 'talent', label: 'Talent Discussion' },
+  { key: 'share', label: 'Share with Manager' },
   { key: 'backup', label: 'Backup & Restore' },
 ];
 
@@ -44,6 +46,7 @@ export function SettingsPage() {
         {tab === 'import' && <ImportFlow inline />}
         {tab === 'promos' && <PromoImportFlow inline />}
         {tab === 'talent' && <TalentDiscussionPage hideHeader />}
+        {tab === 'share' && <OrgExportPanel />}
         {tab === 'backup' && <BackupPanel inline />}
       </div>
     </div>

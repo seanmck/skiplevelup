@@ -6,6 +6,7 @@ import { db } from '../../db/database';
 import { calculateVelocity, classificationLabel, classificationBgColor, classificationTooltip } from '../velocity/calculateVelocity';
 import { useIsRedacted } from '../../shared/ManagerDataContext';
 import { RedactedSection } from '../../shared/RedactedSection';
+import { formatFyLabel, parsePromoTimeline } from '../promos/promoTimeline';
 
 function EditableField({
   label,
@@ -396,7 +397,7 @@ export function ProfileTab({ person }: { person: Person }) {
               value={person.retentionRisk}
               onChange={(v) => updatePerson(personId, { retentionRisk: v })}
             />
-            <MonthStatBlock
+            <PromoTimelineStat
               label="Projected Promo"
               value={person.promoTimeline ?? ''}
               onSave={(v) => updatePerson(personId, { promoTimeline: v || undefined })}
@@ -445,7 +446,7 @@ function RetentionRiskSelect({
   );
 }
 
-function MonthStatBlock({
+function PromoTimelineStat({
   label,
   value,
   onSave,
@@ -457,20 +458,24 @@ function MonthStatBlock({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
 
-  function handleSave() {
-    onSave(draft);
+  function commit() {
+    const trimmed = draft.trim();
+    if (trimmed !== value) onSave(trimmed);
     setEditing(false);
   }
 
+  function handleKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') { e.preventDefault(); commit(); }
+    if (e.key === 'Escape') { e.preventDefault(); setDraft(value); setEditing(false); }
+  }
+
+  // Render legacy yyyy-MM data as its FY label so the stat reads consistently
+  // with the talent-discussion view; FY-format strings pass through unchanged.
   function formatDisplay(v: string): string {
     if (!v) return '';
-    // Handle yyyy-MM format from month picker
-    const parts = v.split('-');
-    if (parts.length === 2) {
-      const d = new Date(Number(parts[0]), Number(parts[1]) - 1);
-      return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-    }
-    return v;
+    const parsed = parsePromoTimeline(v);
+    if (!parsed) return v;
+    return formatFyLabel(parsed.year, parsed.month) ?? v;
   }
 
   return (
@@ -481,11 +486,13 @@ function MonthStatBlock({
       {editing ? (
         <div className="mt-1">
           <input
-            type="month"
+            type="text"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            onBlur={handleSave}
-            className="w-full rounded border border-border bg-cream px-2 py-1 font-mono text-sm text-walnut focus:border-gold focus:outline-none"
+            onKeyDown={handleKey}
+            onBlur={commit}
+            placeholder="FY27Q1"
+            className="w-full rounded border border-border bg-cream px-2 py-1 font-mono text-sm text-walnut placeholder:text-warm-gray/40 focus:border-gold focus:outline-none"
             autoFocus
           />
         </div>

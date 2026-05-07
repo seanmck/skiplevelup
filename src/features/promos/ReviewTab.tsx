@@ -4,6 +4,7 @@ import { Avatar } from '../../shared/Avatar';
 import { useLatestTalentDiscussions } from '../../db/hooks/useReviewData';
 import { calculateVelocity, classificationColor, type VelocityResult } from '../velocity/calculateVelocity';
 import type { Person, Reward } from '../../types';
+import { formatFyLabel, parsePromoTimeline } from './promoTimeline';
 
 const PROMO_MONTHS = [2, 5, 8, 11]; // Mar, Jun, Sep, Dec (0-indexed)
 
@@ -37,10 +38,12 @@ function getUpcomingQuarters(): { label: string; value: string }[] {
   let year = y;
   for (let i = 0; i < 6; i++) {
     const m = PROMO_MONTHS[idx];
+    const fy = formatFyLabel(year, m)!;
     const d = new Date(year, m, 1);
+    const monthLabel = d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
     quarters.push({
-      label: d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
-      value: `${year}-${String(m + 1).padStart(2, '0')}`,
+      label: `${fy} · ${monthLabel}`,
+      value: fy,
     });
     idx++;
     if (idx >= PROMO_MONTHS.length) {
@@ -72,10 +75,14 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
   const [sortField, setSortField] = useState<SortField>('name');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
 
-  const candidates = useMemo(
-    () => people.filter((p) => p.promoTimeline === selectedQuarter),
-    [people, selectedQuarter],
-  );
+  const candidates = useMemo(() => {
+    const target = parsePromoTimeline(selectedQuarter);
+    if (!target) return [];
+    return people.filter((p) => {
+      const parsed = parsePromoTimeline(p.promoTimeline);
+      return parsed?.year === target.year && parsed?.month === target.month;
+    });
+  }, [people, selectedQuarter]);
 
   const candidateIds = useMemo(() => candidates.map((p) => p.id!), [candidates]);
   const talentMap = useLatestTalentDiscussions(candidateIds);
@@ -93,8 +100,9 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
 
   // Parse selected quarter into a target date
   const targetDate = useMemo(() => {
-    const [y, m] = selectedQuarter.split('-').map(Number);
-    return new Date(y, m - 1, 1); // 1st of the target month
+    const parsed = parsePromoTimeline(selectedQuarter);
+    if (!parsed) return new Date();
+    return new Date(parsed.year, parsed.month, 1);
   }, [selectedQuarter]);
 
   function timeInLevel(person: Person): number | null {
