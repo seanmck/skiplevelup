@@ -64,7 +64,7 @@ function avgRewardLevel(rewards: Reward[], personId: number): number | null {
   return Math.round(recent.reduce((sum, r) => sum + r.value!, 0) / recent.length);
 }
 
-type SortField = 'name' | 'level' | 'timeInLevel' | 'vsOrg' | 'rewards';
+type SortField = 'name' | 'level' | 'timeInLevel' | 'vsOwnPace' | 'vsOrg' | 'rewards';
 type SortDir = 'asc' | 'desc';
 
 export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Reward[] }) {
@@ -136,6 +136,22 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
     return Math.round((projectedMonths / orgAvg) * 10) / 10;
   }
 
+  function projectedOwnPaceRatio(person: Person): number | null {
+    if (!person.levelSince) return null;
+    const vel = velocities.get(person.id!);
+    const ownPace = vel?.avgPaceMonths;
+    if (!ownPace) return null;
+    const projectedMonths = Math.round((targetDate.getTime() - new Date(person.levelSince).getTime()) / MS_PER_MONTH);
+    return Math.round((projectedMonths / ownPace) * 10) / 10;
+  }
+
+  function ownPaceColor(ratio: number | null): string {
+    if (ratio === null) return 'text-walnut';
+    if (ratio >= 1.5) return 'text-terracotta';
+    if (ratio >= 1.1) return 'text-amber-signal';
+    return 'text-walnut';
+  }
+
   const sorted = useMemo(() => {
     return [...candidates].sort((a, b) => {
       let cmp = 0;
@@ -143,6 +159,7 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
         case 'name': cmp = a.name.localeCompare(b.name); break;
         case 'level': cmp = (a.level ?? '').localeCompare(b.level ?? ''); break;
         case 'timeInLevel': cmp = (timeInLevel(a) ?? 999) - (timeInLevel(b) ?? 999); break;
+        case 'vsOwnPace': cmp = (projectedOwnPaceRatio(a) ?? -1) - (projectedOwnPaceRatio(b) ?? -1); break;
         case 'vsOrg': cmp = (projectedRatio(a) ?? -1) - (projectedRatio(b) ?? -1); break;
         case 'rewards': cmp = (avgRewardLevel(rewards, a.id!) ?? -1) - (avgRewardLevel(rewards, b.id!) ?? -1); break;
       }
@@ -257,6 +274,12 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
                   Avg Reward (3y){arrow('rewards')}
                 </th>
                 <th
+                  onClick={() => handleSort('vsOwnPace')}
+                  className="cursor-pointer px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray hover:text-walnut"
+                >
+                  LiL vs. Own Pace{arrow('vsOwnPace')}
+                </th>
+                <th
                   onClick={() => handleSort('vsOrg')}
                   className="cursor-pointer px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray hover:text-walnut"
                 >
@@ -271,6 +294,7 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
                 const isDisabled = !isSelected && selectedIds.size >= 3;
                 const til = timeInLevel(person);
                 const ratio = projectedRatio(person);
+                const ownPaceRatio = projectedOwnPaceRatio(person);
                 const vel = velocities.get(id);
                 const avg = avgRewardLevel(rewards, id);
                 return (
@@ -293,6 +317,9 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
                     <td className="px-3 py-2 font-mono text-xs text-walnut">{person.level || '—'}</td>
                     <td className="px-3 py-2 font-mono text-xs text-walnut">{til !== null ? `${til}mo` : '—'}</td>
                     <td className="px-3 py-2 font-mono text-xs text-walnut">{avg !== null ? avg : '—'}</td>
+                    <td className={`px-3 py-2 font-mono text-xs ${ownPaceColor(ownPaceRatio)}`}>
+                      {ownPaceRatio !== null ? `${ownPaceRatio}x` : '—'}
+                    </td>
                     <td className={`px-3 py-2 font-mono text-xs ${ratio !== null && vel?.classification ? classificationColor(vel.classification) : 'text-walnut'}`}>
                       {ratio !== null ? `${ratio}x` : '—'}
                     </td>
