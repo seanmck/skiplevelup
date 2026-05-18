@@ -16,9 +16,15 @@ function daysSince(date: Date | null | undefined): string {
 export function PersonRow({
   person,
   latestMood,
+  selectable,
+  selected,
+  onToggle,
 }: {
   person: Person;
   latestMood?: Mood;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggle?: (id: number) => void;
 }) {
   const lastMetStr = daysSince(person.lastMeeting);
   const isOverdue = person.lastMeeting
@@ -26,7 +32,26 @@ export function PersonRow({
     : false;
 
   return (
-    <div className="flex items-center gap-4 rounded-lg border border-border bg-cream-card px-6 py-4 shadow-[0_1px_3px_rgba(44,36,24,0.06)] transition-colors hover:bg-cream">
+    <div className="flex items-center gap-4 rounded-lg border border-border bg-cream-card px-6 py-4 shadow-[0_1px_3px_rgba(44,36,24,0.06)] transition-colors hover:bg-cream"
+      style={selected ? { borderColor: 'var(--color-ink)', background: 'var(--color-cream)' } : undefined}
+    >
+      {selectable && (
+        <button
+          type="button"
+          onClick={() => person.id !== undefined && onToggle?.(person.id)}
+          className="flex h-5 w-5 items-center justify-center flex-shrink-0 rounded-sm"
+          style={{
+            border: `1.5px solid ${selected ? 'var(--color-ink)' : 'var(--color-border)'}`,
+            background: selected ? 'var(--color-ink)' : 'transparent',
+            color: 'var(--color-cream)',
+            fontSize: '11px',
+            lineHeight: 1,
+            cursor: 'pointer',
+          }}
+        >
+          {selected && '✓'}
+        </button>
+      )}
       <Link
         to={`/person/${person.id}`}
         className="flex flex-1 items-center gap-4 min-w-0"
