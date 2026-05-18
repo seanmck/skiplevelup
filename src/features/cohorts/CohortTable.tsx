@@ -86,7 +86,8 @@ export function CohortTable({ buckets, allPeople, allRewards, tdMap, activeBucke
             <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '90px' }}>Avg TiL</th>
             <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '90px' }}>vs Own Pace</th>
             <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '90px' }}>vs Org Avg</th>
-            <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '100px' }}>Avg Reward</th>
+            <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '95px' }}>Avg Reward 1y</th>
+            <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '95px' }}>Avg Reward 3y</th>
             <th className="cs-eyebrow px-4 py-3" style={{ width: '140px' }}>Risk</th>
           </tr>
         </thead>
@@ -160,7 +161,13 @@ export function CohortTable({ buckets, allPeople, allRewards, tdMap, activeBucke
                   className="cs-mono px-4 py-3 text-right"
                   style={{ fontSize: '13px', color: 'var(--color-ink)', fontFeatureSettings: "'tnum'" }}
                 >
-                  {stats.avgRewardValue !== null ? stats.avgRewardValue : '—'}
+                  {stats.avgRewardValue1y !== null ? stats.avgRewardValue1y : '—'}
+                </td>
+                <td
+                  className="cs-mono px-4 py-3 text-right"
+                  style={{ fontSize: '13px', color: 'var(--color-ink)', fontFeatureSettings: "'tnum'" }}
+                >
+                  {stats.avgRewardValue3y !== null ? stats.avgRewardValue3y : '—'}
                 </td>
                 <td className="px-4 py-3">
                   <RiskChips mix={stats.riskMix} total={stats.headcount} />

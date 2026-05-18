@@ -81,9 +81,15 @@ export function CohortStatsCard({ label, stats, isActive, onClick }: Props) {
           </div>
         </div>
         <div>
-          <div className="cs-eyebrow">Avg reward</div>
+          <div className="cs-eyebrow">Avg reward (1y)</div>
           <div className="cs-mono mt-0.5" style={{ fontSize: '13px', color: 'var(--color-ink)' }}>
-            {stats.avgRewardValue !== null ? stats.avgRewardValue : '—'}
+            {stats.avgRewardValue1y !== null ? stats.avgRewardValue1y : '—'}
+          </div>
+        </div>
+        <div>
+          <div className="cs-eyebrow">Avg reward (3y)</div>
+          <div className="cs-mono mt-0.5" style={{ fontSize: '13px', color: 'var(--color-ink)' }}>
+            {stats.avgRewardValue3y !== null ? stats.avgRewardValue3y : '—'}
           </div>
         </div>
         <div>

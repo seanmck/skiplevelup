@@ -8,8 +8,10 @@ export interface CohortStats {
   avgVsOwnPace: number | null;
   /** Average ratio of current interval to org average at current level (e.g. 0.9x). */
   avgVsOrgAvg: number | null;
-  /** Average reward value across cohort members (12mo window). */
-  avgRewardValue: number | null;
+  /** Average reward value across cohort members (1-year window). */
+  avgRewardValue1y: number | null;
+  /** Average reward value across cohort members (3-year window). */
+  avgRewardValue3y: number | null;
   riskMix: Record<RetentionRisk | 'unknown', number>;
 }
 
@@ -67,15 +69,25 @@ export function computeCohortStats(
       ? Math.round((orgAvgRatios.reduce((a, b) => a + b, 0) / orgAvgRatios.length) * 10) / 10
       : null;
 
-  // Average reward value (12mo window)
-  const cutoff = Date.now() - 365 * 24 * 60 * 60 * 1000;
+  // Average reward value (1-year and 3-year windows)
+  const cutoff1y = Date.now() - 365 * 24 * 60 * 60 * 1000;
+  const cutoff3y = Date.now() - 3 * 365 * 24 * 60 * 60 * 1000;
   const idSet = new Set(personIds);
-  const rewardValues = allRewards
-    .filter((r) => idSet.has(r.personId) && new Date(r.date).getTime() >= cutoff && r.value != null)
-    .map((r) => r.value!);
-  const avgRewardValue =
-    rewardValues.length > 0
-      ? Math.round(rewardValues.reduce((a, b) => a + b, 0) / rewardValues.length)
+  const rewardValues1y: number[] = [];
+  const rewardValues3y: number[] = [];
+  for (const r of allRewards) {
+    if (!idSet.has(r.personId) || r.value == null) continue;
+    const ts = new Date(r.date).getTime();
+    if (ts >= cutoff1y) rewardValues1y.push(r.value);
+    if (ts >= cutoff3y) rewardValues3y.push(r.value);
+  }
+  const avgRewardValue1y =
+    rewardValues1y.length > 0
+      ? Math.round(rewardValues1y.reduce((a, b) => a + b, 0) / rewardValues1y.length)
+      : null;
+  const avgRewardValue3y =
+    rewardValues3y.length > 0
+      ? Math.round(rewardValues3y.reduce((a, b) => a + b, 0) / rewardValues3y.length)
       : null;
 
   // Retention risk mix
@@ -97,7 +109,8 @@ export function computeCohortStats(
     avgTimeInLevelMonths,
     avgVsOwnPace,
     avgVsOrgAvg,
-    avgRewardValue,
+    avgRewardValue1y,
+    avgRewardValue3y,
     riskMix,
   };
 }
