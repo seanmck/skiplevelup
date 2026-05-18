@@ -171,30 +171,16 @@ export function CohortPage() {
 
           {/* Velocity legend */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span className="cs-eyebrow">Velocity</span>
-            {[
-              { label: 'On track', color: 'var(--color-moss)' },
-              { label: 'New in level', color: 'var(--color-ink-2)' },
-              { label: 'Approaching', color: 'var(--color-cedar)' },
-              { label: 'Stalled', color: 'var(--color-signal)' },
-            ].map((l) => (
-              <span
-                key={l.label}
-                className="cs-mono flex items-center gap-1.5"
-                style={{ fontSize: '11px', color: 'var(--color-ink-2)' }}
-              >
-                <span
-                  style={{
-                    width: '10px',
-                    height: '10px',
-                    borderRadius: '2px',
-                    background: l.color,
-                    display: 'inline-block',
-                  }}
-                />
-                {l.label}
-              </span>
-            ))}
+            <span className="cs-eyebrow">Velocity ratios</span>
+            <span className="cs-mono" style={{ fontSize: '11px', color: 'var(--color-ink-2)' }}>
+              &lt;1.0x = ahead of pace
+            </span>
+            <span className="cs-mono" style={{ fontSize: '11px', color: 'var(--color-cedar)' }}>
+              1.1–1.5x = approaching
+            </span>
+            <span className="cs-mono" style={{ fontSize: '11px', color: 'var(--color-signal)' }}>
+              &gt;1.5x = behind
+            </span>
           </div>
 
           <div

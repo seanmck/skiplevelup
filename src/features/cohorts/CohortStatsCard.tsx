@@ -1,44 +1,10 @@
 import type { CohortStats } from './computeCohortStats';
-import type { VelocityClassification } from '../../types';
 
 interface Props {
   label: string;
   stats: CohortStats;
   isActive: boolean;
   onClick: () => void;
-}
-
-const VELOCITY_COLORS: Record<VelocityClassification | 'unknown', string> = {
-  accelerating: 'var(--color-moss)',
-  'new-in-level': 'var(--color-ink-2)',
-  approaching: 'var(--color-cedar)',
-  stalled: 'var(--color-signal)',
-  plateaued: 'var(--color-ink-2)',
-  unknown: 'var(--color-rule)',
-};
-
-function VelocityBar({ mix, total }: { mix: Record<string, number>; total: number }) {
-  if (total === 0) return <span style={{ color: 'var(--color-ink-2)', fontSize: '11px' }}>—</span>;
-
-  const segments = (['accelerating', 'new-in-level', 'approaching', 'stalled', 'plateaued', 'unknown'] as const)
-    .filter((k) => mix[k] > 0)
-    .map((k) => ({
-      key: k,
-      pct: (mix[k] / total) * 100,
-      color: VELOCITY_COLORS[k],
-    }));
-
-  return (
-    <div className="flex h-2 w-full overflow-hidden rounded-full" style={{ background: 'var(--color-rule)' }}>
-      {segments.map((s) => (
-        <div
-          key={s.key}
-          style={{ width: `${s.pct}%`, background: s.color }}
-          title={`${s.key}: ${Math.round(s.pct)}%`}
-        />
-      ))}
-    </div>
-  );
 }
 
 const RISK_COLORS: Record<string, string> = {
@@ -70,6 +36,13 @@ function RiskBar({ mix, total }: { mix: Record<string, number>; total: number })
       ))}
     </div>
   );
+}
+
+function ratioColor(ratio: number | null, thresholds: { amber: number; red: number }): string {
+  if (ratio === null) return 'var(--color-ink-2)';
+  if (ratio >= thresholds.red) return 'var(--color-signal)';
+  if (ratio >= thresholds.amber) return 'var(--color-cedar)';
+  return 'var(--color-ink)';
 }
 
 export function CohortStatsCard({ label, stats, isActive, onClick }: Props) {
@@ -108,24 +81,40 @@ export function CohortStatsCard({ label, stats, isActive, onClick }: Props) {
           </div>
         </div>
         <div>
-          <div className="cs-eyebrow">Rewards (12mo)</div>
+          <div className="cs-eyebrow">Avg reward</div>
           <div className="cs-mono mt-0.5" style={{ fontSize: '13px', color: 'var(--color-ink)' }}>
-            {stats.avgRewards12mo.count > 0
-              ? `${stats.avgRewards12mo.count}${stats.avgRewards12mo.avgValue !== null ? ` · avg $${stats.avgRewards12mo.avgValue.toLocaleString()}` : ''}`
-              : '—'}
+            {stats.avgRewardValue !== null ? stats.avgRewardValue : '—'}
+          </div>
+        </div>
+        <div>
+          <div className="cs-eyebrow">vs Own Pace</div>
+          <div
+            className="cs-mono mt-0.5"
+            style={{
+              fontSize: '13px',
+              color: ratioColor(stats.avgVsOwnPace, { amber: 1.1, red: 1.5 }),
+            }}
+          >
+            {stats.avgVsOwnPace !== null ? `${stats.avgVsOwnPace}x` : '—'}
+          </div>
+        </div>
+        <div>
+          <div className="cs-eyebrow">vs Org Avg</div>
+          <div
+            className="cs-mono mt-0.5"
+            style={{
+              fontSize: '13px',
+              color: ratioColor(stats.avgVsOrgAvg, { amber: 0.8, red: 1.5 }),
+            }}
+          >
+            {stats.avgVsOrgAvg !== null ? `${stats.avgVsOrgAvg}x` : '—'}
           </div>
         </div>
       </div>
 
-      <div className="mt-3 space-y-2">
-        <div>
-          <div className="cs-eyebrow mb-1">Velocity</div>
-          <VelocityBar mix={stats.velocityMix} total={stats.headcount} />
-        </div>
-        <div>
-          <div className="cs-eyebrow mb-1">Retention risk</div>
-          <RiskBar mix={stats.riskMix} total={stats.headcount} />
-        </div>
+      <div className="mt-3">
+        <div className="cs-eyebrow mb-1">Retention risk</div>
+        <RiskBar mix={stats.riskMix} total={stats.headcount} />
       </div>
     </button>
   );

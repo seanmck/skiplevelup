@@ -1,11 +1,15 @@
-import type { Person, Reward, TalentDiscussion, RetentionRisk, VelocityClassification } from '../../types';
+import type { Person, Reward, TalentDiscussion, RetentionRisk } from '../../types';
 import { calculateVelocity } from '../velocity/calculateVelocity';
 
 export interface CohortStats {
   headcount: number;
   avgTimeInLevelMonths: number | null;
-  velocityMix: Record<VelocityClassification | 'unknown', number>;
-  avgRewards12mo: { count: number; avgValue: number | null };
+  /** Average ratio of current interval to personal historical pace (e.g. 1.2x). */
+  avgVsOwnPace: number | null;
+  /** Average ratio of current interval to org average at current level (e.g. 0.9x). */
+  avgVsOrgAvg: number | null;
+  /** Average reward value across cohort members (12mo window). */
+  avgRewardValue: number | null;
   riskMix: Record<RetentionRisk | 'unknown', number>;
 }
 
@@ -46,29 +50,29 @@ export function computeCohortStats(
       ? Math.round(tilMonths.reduce((a, b) => a + b, 0) / tilMonths.length)
       : null;
 
-  // Velocity mix
-  const velocityMix: Record<VelocityClassification | 'unknown', number> = {
-    accelerating: 0,
-    'new-in-level': 0,
-    approaching: 0,
-    stalled: 0,
-    plateaued: 0,
-    unknown: 0,
-  };
+  // Velocity averages — ratio to own pace and ratio to org average
+  const ownPaceRatios: number[] = [];
+  const orgAvgRatios: number[] = [];
   for (const p of cohortPeople) {
     const v = calculateVelocity(p, allPeople, allRewards);
-    const c = v.classification ?? 'unknown';
-    velocityMix[c] += 1;
+    if (v.ratioToOwnPace !== null) ownPaceRatios.push(v.ratioToOwnPace);
+    if (v.ratioToOrgAvg !== null) orgAvgRatios.push(v.ratioToOrgAvg);
   }
+  const avgVsOwnPace =
+    ownPaceRatios.length > 0
+      ? Math.round((ownPaceRatios.reduce((a, b) => a + b, 0) / ownPaceRatios.length) * 10) / 10
+      : null;
+  const avgVsOrgAvg =
+    orgAvgRatios.length > 0
+      ? Math.round((orgAvgRatios.reduce((a, b) => a + b, 0) / orgAvgRatios.length) * 10) / 10
+      : null;
 
-  // Avg rewards in last 12 months
+  // Average reward value (12mo window)
   const cutoff = Date.now() - 365 * 24 * 60 * 60 * 1000;
   const idSet = new Set(personIds);
-  const recentRewards = allRewards.filter(
-    (r) => idSet.has(r.personId) && new Date(r.date).getTime() >= cutoff,
-  );
-  const rewardCount = recentRewards.length;
-  const rewardValues = recentRewards.filter((r) => r.value != null).map((r) => r.value!);
+  const rewardValues = allRewards
+    .filter((r) => idSet.has(r.personId) && new Date(r.date).getTime() >= cutoff && r.value != null)
+    .map((r) => r.value!);
   const avgRewardValue =
     rewardValues.length > 0
       ? Math.round(rewardValues.reduce((a, b) => a + b, 0) / rewardValues.length)
@@ -91,8 +95,9 @@ export function computeCohortStats(
   return {
     headcount,
     avgTimeInLevelMonths,
-    velocityMix,
-    avgRewards12mo: { count: rewardCount, avgValue: avgRewardValue },
+    avgVsOwnPace,
+    avgVsOrgAvg,
+    avgRewardValue,
     riskMix,
   };
 }

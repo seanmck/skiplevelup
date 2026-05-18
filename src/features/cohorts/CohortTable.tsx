@@ -19,34 +19,11 @@ interface RowData {
   stats: CohortStats;
 }
 
-const VELOCITY_LABELS: Record<string, string> = {
-  accelerating: 'On track',
-  'new-in-level': 'New',
-  approaching: 'Approaching',
-  stalled: 'Stalled',
-  plateaued: 'Plateaued',
-  unknown: '—',
-};
-
-const VELOCITY_COLORS: Record<string, string> = {
-  accelerating: 'var(--color-moss)',
-  'new-in-level': 'var(--color-ink-2)',
-  approaching: 'var(--color-cedar)',
-  stalled: 'var(--color-signal)',
-  plateaued: 'var(--color-ink-2)',
-  unknown: 'var(--color-rule)',
-};
-
-function dominantVelocity(mix: Record<string, number>): { label: string; color: string } {
-  let best = 'unknown';
-  let bestCount = 0;
-  for (const [key, count] of Object.entries(mix)) {
-    if (count > bestCount) {
-      best = key;
-      bestCount = count;
-    }
-  }
-  return { label: VELOCITY_LABELS[best] ?? '—', color: VELOCITY_COLORS[best] ?? 'var(--color-ink-2)' };
+function ratioColor(ratio: number | null, thresholds: { amber: number; red: number }): string {
+  if (ratio === null) return 'var(--color-ink-2)';
+  if (ratio >= thresholds.red) return 'var(--color-signal)';
+  if (ratio >= thresholds.amber) return 'var(--color-cedar)';
+  return 'var(--color-ink)';
 }
 
 function RiskChips({ mix, total }: { mix: Record<string, number>; total: number }) {
@@ -105,17 +82,17 @@ export function CohortTable({ buckets, allPeople, allRewards, tdMap, activeBucke
         <thead>
           <tr style={{ borderBottom: '1px solid var(--color-rule)' }}>
             <th className="cs-eyebrow px-4 py-3">Cohort</th>
-            <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '80px' }}>Count</th>
-            <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '100px' }}>Avg TiL</th>
-            <th className="cs-eyebrow px-4 py-3" style={{ width: '110px' }}>Velocity</th>
-            <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '110px' }}>Rewards 12mo</th>
+            <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '70px' }}>Count</th>
+            <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '90px' }}>Avg TiL</th>
+            <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '90px' }}>vs Own Pace</th>
+            <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '90px' }}>vs Org Avg</th>
+            <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '100px' }}>Avg Reward</th>
             <th className="cs-eyebrow px-4 py-3" style={{ width: '140px' }}>Risk</th>
           </tr>
         </thead>
         <tbody>
           {rows.map(({ bucket, stats }) => {
             const isActive = activeBucketId === bucket.key;
-            const vel = dominantVelocity(stats.velocityMix);
             return (
               <tr
                 key={bucket.key}
@@ -159,19 +136,31 @@ export function CohortTable({ buckets, allPeople, allRewards, tdMap, activeBucke
                 >
                   {stats.avgTimeInLevelMonths !== null ? `${stats.avgTimeInLevelMonths} mo` : '—'}
                 </td>
-                <td className="px-4 py-3">
-                  <span
-                    className="cs-mono"
-                    style={{ fontSize: '11px', color: vel.color }}
-                  >
-                    {vel.label}
-                  </span>
+                <td
+                  className="cs-mono px-4 py-3 text-right"
+                  style={{
+                    fontSize: '13px',
+                    fontFeatureSettings: "'tnum'",
+                    color: ratioColor(stats.avgVsOwnPace, { amber: 1.1, red: 1.5 }),
+                  }}
+                >
+                  {stats.avgVsOwnPace !== null ? `${stats.avgVsOwnPace}x` : '—'}
+                </td>
+                <td
+                  className="cs-mono px-4 py-3 text-right"
+                  style={{
+                    fontSize: '13px',
+                    fontFeatureSettings: "'tnum'",
+                    color: ratioColor(stats.avgVsOrgAvg, { amber: 0.8, red: 1.5 }),
+                  }}
+                >
+                  {stats.avgVsOrgAvg !== null ? `${stats.avgVsOrgAvg}x` : '—'}
                 </td>
                 <td
                   className="cs-mono px-4 py-3 text-right"
                   style={{ fontSize: '13px', color: 'var(--color-ink)', fontFeatureSettings: "'tnum'" }}
                 >
-                  {stats.avgRewards12mo.count > 0 ? stats.avgRewards12mo.count : '—'}
+                  {stats.avgRewardValue !== null ? stats.avgRewardValue : '—'}
                 </td>
                 <td className="px-4 py-3">
                   <RiskChips mix={stats.riskMix} total={stats.headcount} />
