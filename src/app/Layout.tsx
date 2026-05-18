@@ -48,6 +48,7 @@ function useNavItems(): NavItemSpec[] {
     { to: '/follow-ups', label: 'Follow-ups' },
     { to: '/team',       label: 'Roster' },
     { to: '/promos',     label: 'Promos' },
+    { to: '/cohorts',    label: 'Cohorts' },
     { to: '/former',     label: 'Former' },
     { to: '/settings',   label: 'Settings' },
     { to: '/help',       label: 'Help' },
@@ -68,6 +69,7 @@ function pageBreadcrumb(pathname: string): string {
   if (pathname.startsWith('/follow-ups')) return 'Follow-ups';
   if (pathname.startsWith('/team')) return 'Roster';
   if (pathname.startsWith('/promos')) return 'Promos';
+  if (pathname.startsWith('/cohorts')) return 'Cohorts';
   if (pathname.startsWith('/former')) return 'Former';
   if (pathname.startsWith('/settings')) return 'Settings';
   if (pathname.startsWith('/help')) return 'Help';

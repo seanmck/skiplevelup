@@ -9,6 +9,7 @@ import type {
   Review,
   ThemeCoverage,
   TalentDiscussion,
+  Tag,
 } from '../types';
 
 export class SkipLevelDB extends Dexie {
@@ -21,6 +22,7 @@ export class SkipLevelDB extends Dexie {
   reviews!: Table<Review, number>;
   themeCoverage!: Table<ThemeCoverage, number>;
   talentDiscussions!: Table<TalentDiscussion, number>;
+  tags!: Table<Tag, number>;
 
   constructor() {
     super('SkipLevelUpDB');
@@ -43,6 +45,9 @@ export class SkipLevelDB extends Dexie {
     });
     this.version(4).stores({
       people: '++id, name, team, managerId, alias',
+    });
+    this.version(5).stores({
+      tags: '++id, personId, [key+value]',
     });
   }
 }

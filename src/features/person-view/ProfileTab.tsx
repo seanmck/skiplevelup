@@ -7,6 +7,7 @@ import { calculateVelocity, classificationLabel, classificationBgColor, classifi
 import { useIsRedacted } from '../../shared/ManagerDataContext';
 import { RedactedSection } from '../../shared/RedactedSection';
 import { formatFyLabel, parsePromoTimeline } from '../promos/promoTimeline';
+import { PersonTags } from './PersonTags';
 
 function EditableField({
   label,
@@ -405,6 +406,9 @@ export function ProfileTab({ person }: { person: Person }) {
           </div>
         </section>
       </RedactedSection>
+
+      {/* Custom Tags */}
+      <PersonTags personId={personId} />
 
     </div>
   );
