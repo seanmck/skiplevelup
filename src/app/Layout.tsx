@@ -62,6 +62,7 @@ function todayLabel(): string {
 
 function pageBreadcrumb(pathname: string): string {
   if (pathname === '/') return 'Dashboard';
+  if (pathname.startsWith('/talent-discussion/cohorts')) return 'Talent Discussion · Cohorts';
   if (pathname.startsWith('/talent-discussion/overview')) return 'Talent Discussion · Overview';
   if (pathname.startsWith('/talent-discussion/meeting')) return 'Talent Discussion · Meeting';
   if (pathname.startsWith('/check-ins')) return 'Check-ins';

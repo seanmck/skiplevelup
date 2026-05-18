@@ -2,6 +2,7 @@ import { NavLink } from 'react-router';
 
 const TABS: { to: string; label: string }[] = [
   { to: '/talent-discussion/overview', label: 'Overview' },
+  { to: '/talent-discussion/cohorts', label: 'Cohorts' },
   { to: '/talent-discussion/meeting', label: 'Meeting' },
 ];
 

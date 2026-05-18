@@ -4,6 +4,7 @@ import { Avatar } from '../../shared/Avatar';
 import { useLatestTalentDiscussions } from '../../db/hooks/useReviewData';
 import { calculateVelocity, classificationColor, type VelocityResult } from '../velocity/calculateVelocity';
 import type { Person, Reward } from '../../types';
+import { formatFyLabel, parsePromoTimeline } from './promoTimeline';
 
 const PROMO_MONTHS = [2, 5, 8, 11]; // Mar, Jun, Sep, Dec (0-indexed)
 
@@ -37,10 +38,12 @@ function getUpcomingQuarters(): { label: string; value: string }[] {
   let year = y;
   for (let i = 0; i < 6; i++) {
     const m = PROMO_MONTHS[idx];
+    const fy = formatFyLabel(year, m)!;
     const d = new Date(year, m, 1);
+    const monthLabel = d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
     quarters.push({
-      label: d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
-      value: `${year}-${String(m + 1).padStart(2, '0')}`,
+      label: `${fy} · ${monthLabel}`,
+      value: fy,
     });
     idx++;
     if (idx >= PROMO_MONTHS.length) {
@@ -61,7 +64,7 @@ function avgRewardLevel(rewards: Reward[], personId: number): number | null {
   return Math.round(recent.reduce((sum, r) => sum + r.value!, 0) / recent.length);
 }
 
-type SortField = 'name' | 'level' | 'timeInLevel' | 'vsOrg' | 'rewards';
+type SortField = 'name' | 'level' | 'timeInLevel' | 'vsOwnPace' | 'vsOrg' | 'rewards';
 type SortDir = 'asc' | 'desc';
 
 export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Reward[] }) {
@@ -72,10 +75,14 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
   const [sortField, setSortField] = useState<SortField>('name');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
 
-  const candidates = useMemo(
-    () => people.filter((p) => p.promoTimeline === selectedQuarter),
-    [people, selectedQuarter],
-  );
+  const candidates = useMemo(() => {
+    const target = parsePromoTimeline(selectedQuarter);
+    if (!target) return [];
+    return people.filter((p) => {
+      const parsed = parsePromoTimeline(p.promoTimeline);
+      return parsed?.year === target.year && parsed?.month === target.month;
+    });
+  }, [people, selectedQuarter]);
 
   const candidateIds = useMemo(() => candidates.map((p) => p.id!), [candidates]);
   const talentMap = useLatestTalentDiscussions(candidateIds);
@@ -93,8 +100,9 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
 
   // Parse selected quarter into a target date
   const targetDate = useMemo(() => {
-    const [y, m] = selectedQuarter.split('-').map(Number);
-    return new Date(y, m - 1, 1); // 1st of the target month
+    const parsed = parsePromoTimeline(selectedQuarter);
+    if (!parsed) return new Date();
+    return new Date(parsed.year, parsed.month, 1);
   }, [selectedQuarter]);
 
   function timeInLevel(person: Person): number | null {
@@ -128,6 +136,22 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
     return Math.round((projectedMonths / orgAvg) * 10) / 10;
   }
 
+  function projectedOwnPaceRatio(person: Person): number | null {
+    if (!person.levelSince) return null;
+    const vel = velocities.get(person.id!);
+    const ownPace = vel?.avgPaceMonths;
+    if (!ownPace) return null;
+    const projectedMonths = Math.round((targetDate.getTime() - new Date(person.levelSince).getTime()) / MS_PER_MONTH);
+    return Math.round((projectedMonths / ownPace) * 10) / 10;
+  }
+
+  function ownPaceColor(ratio: number | null): string {
+    if (ratio === null) return 'text-walnut';
+    if (ratio >= 1.5) return 'text-terracotta';
+    if (ratio >= 1.1) return 'text-amber-signal';
+    return 'text-walnut';
+  }
+
   const sorted = useMemo(() => {
     return [...candidates].sort((a, b) => {
       let cmp = 0;
@@ -135,6 +159,7 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
         case 'name': cmp = a.name.localeCompare(b.name); break;
         case 'level': cmp = (a.level ?? '').localeCompare(b.level ?? ''); break;
         case 'timeInLevel': cmp = (timeInLevel(a) ?? 999) - (timeInLevel(b) ?? 999); break;
+        case 'vsOwnPace': cmp = (projectedOwnPaceRatio(a) ?? -1) - (projectedOwnPaceRatio(b) ?? -1); break;
         case 'vsOrg': cmp = (projectedRatio(a) ?? -1) - (projectedRatio(b) ?? -1); break;
         case 'rewards': cmp = (avgRewardLevel(rewards, a.id!) ?? -1) - (avgRewardLevel(rewards, b.id!) ?? -1); break;
       }
@@ -249,6 +274,12 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
                   Avg Reward (3y){arrow('rewards')}
                 </th>
                 <th
+                  onClick={() => handleSort('vsOwnPace')}
+                  className="cursor-pointer px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray hover:text-walnut"
+                >
+                  LiL vs. Own Pace{arrow('vsOwnPace')}
+                </th>
+                <th
                   onClick={() => handleSort('vsOrg')}
                   className="cursor-pointer px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray hover:text-walnut"
                 >
@@ -263,6 +294,7 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
                 const isDisabled = !isSelected && selectedIds.size >= 3;
                 const til = timeInLevel(person);
                 const ratio = projectedRatio(person);
+                const ownPaceRatio = projectedOwnPaceRatio(person);
                 const vel = velocities.get(id);
                 const avg = avgRewardLevel(rewards, id);
                 return (
@@ -285,6 +317,9 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
                     <td className="px-3 py-2 font-mono text-xs text-walnut">{person.level || '—'}</td>
                     <td className="px-3 py-2 font-mono text-xs text-walnut">{til !== null ? `${til}mo` : '—'}</td>
                     <td className="px-3 py-2 font-mono text-xs text-walnut">{avg !== null ? avg : '—'}</td>
+                    <td className={`px-3 py-2 font-mono text-xs ${ownPaceColor(ownPaceRatio)}`}>
+                      {ownPaceRatio !== null ? `${ownPaceRatio}x` : '—'}
+                    </td>
                     <td className={`px-3 py-2 font-mono text-xs ${ratio !== null && vel?.classification ? classificationColor(vel.classification) : 'text-walnut'}`}>
                       {ratio !== null ? `${ratio}x` : '—'}
                     </td>

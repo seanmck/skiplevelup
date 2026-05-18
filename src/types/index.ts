@@ -149,6 +149,12 @@ export interface ThemeCoverage {
   date: Date;
 }
 
+export interface Tag {
+  id?: number;
+  personId: number;
+  value: string;
+}
+
 export interface TalentDiscussion {
   id?: number;
   personId: number;
