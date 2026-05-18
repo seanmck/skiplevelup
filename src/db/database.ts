@@ -47,7 +47,7 @@ export class SkipLevelDB extends Dexie {
       people: '++id, name, team, managerId, alias',
     });
     this.version(5).stores({
-      tags: '++id, personId, [key+value]',
+      tags: '++id, personId, value',
     });
   }
 }

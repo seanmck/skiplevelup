@@ -152,7 +152,6 @@ export interface ThemeCoverage {
 export interface Tag {
   id?: number;
   personId: number;
-  key: string;
   value: string;
 }
 

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { useActivePeople } from '../../db/hooks/usePeople';
-import { useTags, useTagKeys } from '../../db/hooks/useTags';
+import { useTags } from '../../db/hooks/useTags';
 import { useTalentDiscussionsForCycle } from '../../db/hooks/useTalentDiscussionsForCycle';
 import { useActiveCycle, listReviewCycleOptions } from '../talent-discussion/useActiveCycle';
 import { TalentDiscussionTabs } from '../talent-discussion/TalentDiscussionTabs';
@@ -20,14 +20,12 @@ import { BucketDrawer, type BucketSelection } from '../team-overview/BucketDrawe
 export function CohortPage() {
   const [category, setCategory] = useState<CohortCategory>('level');
   const [activeBucket, setActiveBucket] = useState<BucketSelection | null>(null);
-  const [selectedTagKey, setSelectedTagKey] = useState<string | null>(null);
   const [showTagManager, setShowTagManager] = useState(false);
 
   const rawPeople = useActivePeople();
   const allRewards = useLiveQuery(() => db.rewards.toArray()) ?? [];
   const [cycle, setCycle] = useActiveCycle();
   const tags = useTags();
-  const tagKeys = useTagKeys();
 
   const personIds = useMemo(
     () => rawPeople.map((p) => p.id).filter((id): id is number => id !== undefined),
@@ -36,17 +34,12 @@ export function CohortPage() {
   const tdMap = useTalentDiscussionsForCycle(personIds, cycle);
   const cycleOptions = listReviewCycleOptions(cycle, { includeFuture: false });
 
-  // Derive effective tag key: if on custom tab and nothing selected, use first available.
-  const effectiveTagKey = category === 'custom'
-    ? (selectedTagKey ?? (tagKeys.length > 0 ? tagKeys[0] : null))
-    : null;
-
   const buckets: CohortBucket[] = useMemo(() => {
     if (category === 'custom') {
-      return effectiveTagKey ? buildTagCohorts(tags, effectiveTagKey) : [];
+      return buildTagCohorts(tags);
     }
     return buildCohorts(category, rawPeople, rawPeople);
-  }, [category, rawPeople, tags, effectiveTagKey]);
+  }, [category, rawPeople, tags]);
 
   function handleBucketSelect(next: BucketSelection) {
     setActiveBucket((prev) => (prev?.id === next.id ? null : next));
@@ -115,7 +108,6 @@ export function CohortPage() {
                 onClick={() => {
                   setCategory(cat.key);
                   setActiveBucket(null);
-                  if (cat.key !== 'custom') setSelectedTagKey(null);
                 }}
                 className="cs-mono px-4 py-2 text-[12px] transition-colors flex-shrink-0"
                 style={{
@@ -133,37 +125,14 @@ export function CohortPage() {
             ))}
           </div>
 
-          {/* Custom tag key sub-selector */}
+          {/* Custom tags controls */}
           {category === 'custom' && (
             <div className="flex items-center gap-3">
-              <span className="cs-eyebrow">Tag</span>
-              {tagKeys.length === 0 ? (
+              {tags.length === 0 ? (
                 <span className="text-[13px] italic" style={{ color: 'var(--color-ink-2)' }}>
-                  No custom tags yet. Add tags from a person's profile or use Manage Tags below.
+                  No tags yet. Add tags from a person's profile or use Manage Tags below.
                 </span>
-              ) : (
-                <select
-                  value={effectiveTagKey ?? ''}
-                  onChange={(e) => {
-                    setSelectedTagKey(e.target.value || null);
-                    setActiveBucket(null);
-                  }}
-                  className="cs-mono px-3 py-1.5 text-[12px]"
-                  style={{
-                    background: 'var(--color-paper)',
-                    border: '1px solid var(--color-rule)',
-                    borderRadius: '3px',
-                    color: 'var(--color-ink)',
-                    minWidth: '180px',
-                  }}
-                >
-                  {tagKeys.map((k) => (
-                    <option key={k} value={k}>
-                      {k}
-                    </option>
-                  ))}
-                </select>
-              )}
+              ) : null}
               <button
                 type="button"
                 onClick={() => setShowTagManager((v) => !v)}
@@ -178,7 +147,7 @@ export function CohortPage() {
                   letterSpacing: '0.12em',
                 }}
               >
-                {showTagManager ? 'Hide Manager' : 'Manage Tags'}
+                {showTagManager ? 'Hide' : 'Manage Tags'}
               </button>
             </div>
           )}

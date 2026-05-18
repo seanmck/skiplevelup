@@ -11,27 +11,25 @@ export interface TagCohortBucket {
 }
 
 /**
- * Group tags by a given tag key into cohort-style buckets.
+ * Group all tags into cohort-style buckets (one per distinct tag value).
  */
-export function useTagCohorts(tagKey: string | null): TagCohortBucket[] {
+export function useTagCohorts(): TagCohortBucket[] {
   const allTags: Tag[] = useLiveQuery(() => db.tags.toArray()) ?? [];
   const stableTags = allTags;
 
   return useMemo(() => {
-    if (!tagKey) return [];
-    const map = new Map<string, number[]>();
+    const map = new Map<string, Set<number>>();
     for (const t of stableTags) {
-      if (t.key !== tagKey) continue;
-      const ids = map.get(t.value) ?? [];
-      ids.push(t.personId);
+      const ids = map.get(t.value) ?? new Set();
+      ids.add(t.personId);
       map.set(t.value, ids);
     }
     return Array.from(map.entries())
-      .map(([value, personIds]) => ({
-        key: `tag:${tagKey}:${value}`,
+      .map(([value, personIdSet]) => ({
+        key: `tag:${value}`,
         label: value,
-        personIds,
+        personIds: Array.from(personIdSet),
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  }, [stableTags, tagKey]);
+  }, [stableTags]);
 }

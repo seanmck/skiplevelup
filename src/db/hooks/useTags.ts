@@ -15,42 +15,35 @@ export function usePersonTags(personId: number | undefined) {
   ) ?? [];
 }
 
-/** Distinct tag keys across the whole dataset. */
-export function useTagKeys(): string[] {
+/** Distinct tag values across the whole dataset. */
+export function useDistinctTagValues(): string[] {
   const tags = useTags();
-  const keys = new Set(tags.map((t) => t.key));
-  return Array.from(keys).sort();
+  const values = new Set(tags.map((t) => t.value));
+  return Array.from(values).sort();
 }
 
-export async function addTag(personId: number, key: string, value: string) {
+export async function addTag(personId: number, value: string) {
   const existing = await db.tags
-    .where('[key+value]')
-    .equals([key, value])
-    .and((t) => t.personId === personId)
+    .where('personId')
+    .equals(personId)
+    .and((t) => t.value === value)
     .first();
   if (existing) return existing.id;
-  return db.tags.add({ personId, key, value });
+  return db.tags.add({ personId, value });
 }
 
 export async function removeTag(id: number) {
   return db.tags.delete(id);
 }
 
-export async function removeTagByKeyValue(personId: number, key: string, value: string) {
+export async function removeTagByValue(personId: number, value: string) {
   return db.tags
-    .where('[key+value]')
-    .equals([key, value])
-    .and((t) => t.personId === personId)
+    .where('personId')
+    .equals(personId)
+    .and((t) => t.value === value)
     .delete();
 }
 
 export async function bulkAddTags(entries: Omit<Tag, 'id'>[]) {
   return db.tags.bulkAdd(entries as Tag[]);
-}
-
-/** Remove all tags with a given key (used when deleting a tag category). */
-export async function removeTagsByKey(key: string) {
-  const toDelete = await db.tags.filter((t) => t.key === key).toArray();
-  const ids = toDelete.map((t) => t.id).filter((id): id is number => id !== undefined);
-  return db.tags.bulkDelete(ids);
 }
