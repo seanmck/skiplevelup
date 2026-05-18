@@ -55,7 +55,71 @@ function RiskChips({ mix, total }: { mix: Record<string, number>; total: number 
   );
 }
 
+function StatCells({ stats }: { stats: CohortStats }) {
+  return (
+    <>
+      <td
+        className="cs-mono px-4 py-3 text-right"
+        style={{ fontSize: '13px', color: 'var(--color-ink)', fontFeatureSettings: "'tnum'" }}
+      >
+        {stats.headcount}
+      </td>
+      <td
+        className="cs-mono px-4 py-3 text-right"
+        style={{ fontSize: '13px', color: 'var(--color-ink)', fontFeatureSettings: "'tnum'" }}
+      >
+        {stats.avgTimeInLevelMonths !== null ? `${stats.avgTimeInLevelMonths} mo` : '—'}
+      </td>
+      <td
+        className="cs-mono px-4 py-3 text-right"
+        style={{
+          fontSize: '13px',
+          fontFeatureSettings: "'tnum'",
+          color: ratioColor(stats.avgVsOwnPace, { amber: 1.1, red: 1.5 }),
+        }}
+      >
+        {stats.avgVsOwnPace !== null ? `${stats.avgVsOwnPace}x` : '—'}
+      </td>
+      <td
+        className="cs-mono px-4 py-3 text-right"
+        style={{
+          fontSize: '13px',
+          fontFeatureSettings: "'tnum'",
+          color: ratioColor(stats.avgVsOrgAvg, { amber: 0.8, red: 1.5 }),
+        }}
+      >
+        {stats.avgVsOrgAvg !== null ? `${stats.avgVsOrgAvg}x` : '—'}
+      </td>
+      <td
+        className="cs-mono px-4 py-3 text-right"
+        style={{ fontSize: '13px', color: 'var(--color-ink)', fontFeatureSettings: "'tnum'" }}
+      >
+        {stats.avgRewardValue1y !== null ? stats.avgRewardValue1y : '—'}
+      </td>
+      <td
+        className="cs-mono px-4 py-3 text-right"
+        style={{ fontSize: '13px', color: 'var(--color-ink)', fontFeatureSettings: "'tnum'" }}
+      >
+        {stats.avgRewardValue3y !== null ? stats.avgRewardValue3y : '—'}
+      </td>
+      <td className="px-4 py-3">
+        <RiskChips mix={stats.riskMix} total={stats.headcount} />
+      </td>
+    </>
+  );
+}
+
 export function CohortTable({ buckets, allPeople, allRewards, tdMap, activeBucketId, onSelect }: Props) {
+  // Org-wide baseline stats
+  const allPersonIds = useMemo(
+    () => allPeople.map((p) => p.id).filter((id): id is number => id !== undefined),
+    [allPeople],
+  );
+  const orgStats = useMemo(
+    () => computeCohortStats(allPersonIds, allPeople, allRewards, tdMap),
+    [allPersonIds, allPeople, allRewards, tdMap],
+  );
+
   const rows: RowData[] = useMemo(
     () =>
       buckets.map((bucket) => ({
@@ -89,6 +153,18 @@ export function CohortTable({ buckets, allPeople, allRewards, tdMap, activeBucke
             <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '95px' }}>Avg Reward 1y</th>
             <th className="cs-eyebrow px-4 py-3 text-right" style={{ width: '95px' }}>Avg Reward 3y</th>
             <th className="cs-eyebrow px-4 py-3" style={{ width: '140px' }}>Risk</th>
+          </tr>
+          {/* Org baseline row */}
+          <tr style={{ borderBottom: '2px solid var(--color-rule)', background: 'var(--color-paper-2)' }}>
+            <td className="px-4 py-2.5">
+              <span
+                className="cs-mono text-[11px]"
+                style={{ color: 'var(--color-ink-2)', letterSpacing: '0.12em', textTransform: 'uppercase' }}
+              >
+                All ({orgStats.headcount})
+              </span>
+            </td>
+            <StatCells stats={orgStats} />
           </tr>
         </thead>
         <tbody>
@@ -125,53 +201,7 @@ export function CohortTable({ buckets, allPeople, allRewards, tdMap, activeBucke
                     {bucket.label}
                   </span>
                 </td>
-                <td
-                  className="cs-mono px-4 py-3 text-right"
-                  style={{ fontSize: '13px', color: 'var(--color-ink)', fontFeatureSettings: "'tnum'" }}
-                >
-                  {stats.headcount}
-                </td>
-                <td
-                  className="cs-mono px-4 py-3 text-right"
-                  style={{ fontSize: '13px', color: 'var(--color-ink)', fontFeatureSettings: "'tnum'" }}
-                >
-                  {stats.avgTimeInLevelMonths !== null ? `${stats.avgTimeInLevelMonths} mo` : '—'}
-                </td>
-                <td
-                  className="cs-mono px-4 py-3 text-right"
-                  style={{
-                    fontSize: '13px',
-                    fontFeatureSettings: "'tnum'",
-                    color: ratioColor(stats.avgVsOwnPace, { amber: 1.1, red: 1.5 }),
-                  }}
-                >
-                  {stats.avgVsOwnPace !== null ? `${stats.avgVsOwnPace}x` : '—'}
-                </td>
-                <td
-                  className="cs-mono px-4 py-3 text-right"
-                  style={{
-                    fontSize: '13px',
-                    fontFeatureSettings: "'tnum'",
-                    color: ratioColor(stats.avgVsOrgAvg, { amber: 0.8, red: 1.5 }),
-                  }}
-                >
-                  {stats.avgVsOrgAvg !== null ? `${stats.avgVsOrgAvg}x` : '—'}
-                </td>
-                <td
-                  className="cs-mono px-4 py-3 text-right"
-                  style={{ fontSize: '13px', color: 'var(--color-ink)', fontFeatureSettings: "'tnum'" }}
-                >
-                  {stats.avgRewardValue1y !== null ? stats.avgRewardValue1y : '—'}
-                </td>
-                <td
-                  className="cs-mono px-4 py-3 text-right"
-                  style={{ fontSize: '13px', color: 'var(--color-ink)', fontFeatureSettings: "'tnum'" }}
-                >
-                  {stats.avgRewardValue3y !== null ? stats.avgRewardValue3y : '—'}
-                </td>
-                <td className="px-4 py-3">
-                  <RiskChips mix={stats.riskMix} total={stats.headcount} />
-                </td>
+                <StatCells stats={stats} />
               </tr>
             );
           })}
