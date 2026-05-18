@@ -48,7 +48,6 @@ function useNavItems(): NavItemSpec[] {
     { to: '/follow-ups', label: 'Follow-ups' },
     { to: '/team',       label: 'Roster' },
     { to: '/promos',     label: 'Promos' },
-    { to: '/cohorts',    label: 'Cohorts' },
     { to: '/former',     label: 'Former' },
     { to: '/settings',   label: 'Settings' },
     { to: '/help',       label: 'Help' },
@@ -63,13 +62,13 @@ function todayLabel(): string {
 
 function pageBreadcrumb(pathname: string): string {
   if (pathname === '/') return 'Dashboard';
+  if (pathname.startsWith('/talent-discussion/cohorts')) return 'Talent Discussion · Cohorts';
   if (pathname.startsWith('/talent-discussion/overview')) return 'Talent Discussion · Overview';
   if (pathname.startsWith('/talent-discussion/meeting')) return 'Talent Discussion · Meeting';
   if (pathname.startsWith('/check-ins')) return 'Check-ins';
   if (pathname.startsWith('/follow-ups')) return 'Follow-ups';
   if (pathname.startsWith('/team')) return 'Roster';
   if (pathname.startsWith('/promos')) return 'Promos';
-  if (pathname.startsWith('/cohorts')) return 'Cohorts';
   if (pathname.startsWith('/former')) return 'Former';
   if (pathname.startsWith('/settings')) return 'Settings';
   if (pathname.startsWith('/help')) return 'Help';

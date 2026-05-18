@@ -4,7 +4,8 @@ import { db } from '../../db/database';
 import { useActivePeople } from '../../db/hooks/usePeople';
 import { useTags, useTagKeys } from '../../db/hooks/useTags';
 import { useTalentDiscussionsForCycle } from '../../db/hooks/useTalentDiscussionsForCycle';
-import { useActiveCycle } from '../talent-discussion/useActiveCycle';
+import { useActiveCycle, listReviewCycleOptions } from '../talent-discussion/useActiveCycle';
+import { TalentDiscussionTabs } from '../talent-discussion/TalentDiscussionTabs';
 import {
   buildCohorts,
   buildTagCohorts,
@@ -24,7 +25,7 @@ export function CohortPage() {
 
   const rawPeople = useActivePeople();
   const allRewards = useLiveQuery(() => db.rewards.toArray()) ?? [];
-  const [cycle] = useActiveCycle();
+  const [cycle, setCycle] = useActiveCycle();
   const tags = useTags();
   const tagKeys = useTagKeys();
 
@@ -33,6 +34,7 @@ export function CohortPage() {
     [rawPeople],
   );
   const tdMap = useTalentDiscussionsForCycle(personIds, cycle);
+  const cycleOptions = listReviewCycleOptions(cycle, { includeFuture: false });
 
   // Derive effective tag key: if on custom tab and nothing selected, use first available.
   const effectiveTagKey = category === 'custom'
@@ -55,19 +57,46 @@ export function CohortPage() {
   return (
     <div className="space-y-7">
       {/* Header */}
-      <div>
-        <div className="cs-eyebrow">Analysis</div>
-        <h1
-          className="cs-display mt-1.5"
-          style={{
-            fontSize: '38px',
-            lineHeight: 1.05,
-            fontWeight: 600,
-            color: 'var(--color-ink)',
-          }}
-        >
-          Cohorts
-        </h1>
+      <div className="space-y-4">
+        <div className="flex items-end justify-between gap-6 flex-wrap">
+          <div>
+            <div className="cs-eyebrow">Talent Discussion · {cycle}</div>
+            <h1
+              className="cs-display mt-1.5"
+              style={{
+                fontSize: '38px',
+                lineHeight: 1.05,
+                fontWeight: 600,
+                color: 'var(--color-ink)',
+              }}
+            >
+              Cohorts
+            </h1>
+          </div>
+
+          <label className="flex items-center gap-2">
+            <span className="cs-eyebrow">Cycle</span>
+            <select
+              value={cycle}
+              onChange={(e) => setCycle(e.target.value)}
+              className="cs-mono px-3 py-2 text-[13px]"
+              style={{
+                background: 'var(--color-paper)',
+                border: '1px solid var(--color-rule)',
+                borderRadius: '3px',
+                color: 'var(--color-ink)',
+              }}
+            >
+              {cycleOptions.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <TalentDiscussionTabs />
       </div>
 
       {noPeople ? (
