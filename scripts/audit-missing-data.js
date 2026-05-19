@@ -367,7 +367,7 @@
   // ── Active: Perf Ratings ──
   console.log(`\n${SEP}`);
   console.group(
-    `📊 Perf Ratings — ${activePerfGaps.length} of ${auditableActive.length} active people with gaps`
+    `📊 Perf Ratings — ${activePerfGaps.length} gaps (${auditableActive.length} people audited)`
   );
   if (activePerfGaps.length > 0) {
     console.table(
@@ -390,7 +390,7 @@
   // ── Active: Equity Refreshes ──
   console.log(`\n${SEP}`);
   console.group(
-    `💰 Equity Refreshes — ${activeEquityGaps.length} of ${auditableActive.length} active people with gaps`
+    `💰 Equity Refreshes — ${activeEquityGaps.length} gaps (${auditableActive.length} people audited)`
   );
   if (activeEquityGaps.length > 0) {
     console.table(
@@ -413,7 +413,7 @@
   // ── Active: Talent Discussions ──
   console.log(`\n${SEP}`);
   console.group(
-    `🗣️  Talent Discussions — ${activeTDGaps.length} of ${auditableActive.length} active people below expected`
+    `🗣️  Talent Discussions — ${activeTDGaps.length} gaps (${auditableActive.length} people audited)`
   );
   if (activeTDGaps.length > 0) {
     console.table(
