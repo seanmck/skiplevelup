@@ -339,19 +339,18 @@
   // ── Missing tenure data ──
   if (missingSinceActive.length > 0) {
     console.log(`\n${SEP}`);
-    console.group(
+    console.log(
       `⚠️  ${missingSinceActive.length} active people missing hire date (cannot audit)`
     );
     console.table(
       missingSinceActive.map((p) => ({ Name: p.name, Alias: p.alias || '—' }))
     );
-    console.groupEnd();
   }
 
   // ── No rewards at all ──
   if (activeNoRewards.length > 0) {
     console.log(`\n${SEP}`);
-    console.group(
+    console.log(
       `🚨 ${activeNoRewards.length} active people with 12+ months tenure and ZERO reward records`
     );
     console.table(
@@ -361,12 +360,11 @@
         Tenure: p.tenure,
       }))
     );
-    console.groupEnd();
   }
 
   // ── Active: Perf Ratings ──
   console.log(`\n${SEP}`);
-  console.group(
+  console.log(
     `📊 Perf Ratings — ${activePerfGaps.length} gaps (${auditableActive.length} people audited)`
   );
   if (activePerfGaps.length > 0) {
@@ -385,11 +383,10 @@
   } else {
     console.log('✅ All perf ratings accounted for.');
   }
-  console.groupEnd();
 
   // ── Active: Equity Refreshes ──
   console.log(`\n${SEP}`);
-  console.group(
+  console.log(
     `💰 Equity Refreshes — ${activeEquityGaps.length} gaps (${auditableActive.length} people audited)`
   );
   if (activeEquityGaps.length > 0) {
@@ -408,11 +405,10 @@
   } else {
     console.log('✅ All equity refreshes accounted for.');
   }
-  console.groupEnd();
 
   // ── Active: Talent Discussions ──
   console.log(`\n${SEP}`);
-  console.group(
+  console.log(
     `🗣️  Talent Discussions — ${activeTDGaps.length} gaps (${auditableActive.length} people audited)`
   );
   if (activeTDGaps.length > 0) {
@@ -435,16 +431,15 @@
   } else {
     console.log('✅ All talent discussions on track.');
   }
-  console.groupEnd();
 
   // ── Departed people ──
   if (departedPerfGaps.length > 0 || departedEquityGaps.length > 0) {
     console.log(`\n${SEP}`);
-    console.group(
+    console.log(
       `👋 Departed Employees — gaps found (${auditableDeparted.length} audited)`
     );
     if (departedPerfGaps.length > 0) {
-      console.group(`Perf Rating gaps (${departedPerfGaps.length})`);
+      console.log(`  Perf Rating gaps (${departedPerfGaps.length}):`);
       console.table(
         departedPerfGaps.map((g) => ({
           Name: g.name,
@@ -454,10 +449,9 @@
           'Missing FYs': g.missingFYs.map(fyLabel).join(', '),
         }))
       );
-      console.groupEnd();
     }
     if (departedEquityGaps.length > 0) {
-      console.group(`Equity Refresh gaps (${departedEquityGaps.length})`);
+      console.log(`  Equity Refresh gaps (${departedEquityGaps.length}):`);
       console.table(
         departedEquityGaps.map((g) => ({
           Name: g.name,
@@ -467,28 +461,25 @@
           'Missing Years': g.missingYears.join(', '),
         }))
       );
-      console.groupEnd();
     }
-    console.groupEnd();
   }
 
   // ── Data quality ──
   if (orphanRewards.length > 0 || orphanTDs.length > 0 || duplicates.length > 0) {
     console.log(`\n${SEP}`);
-    console.group('🔍 Data Quality');
+    console.log('🔍 Data Quality');
     if (orphanRewards.length > 0)
       console.warn(
-        `${orphanRewards.length} reward(s) reference non-existent people`
+        `  ${orphanRewards.length} reward(s) reference non-existent people`
       );
     if (orphanTDs.length > 0)
       console.warn(
-        `${orphanTDs.length} talent discussion(s) reference non-existent people`
+        `  ${orphanTDs.length} talent discussion(s) reference non-existent people`
       );
     if (duplicates.length > 0) {
-      console.warn(`${duplicates.length} duplicate reward(s) detected:`);
+      console.warn(`  ${duplicates.length} duplicate reward(s) detected:`);
       console.table(duplicates);
     }
-    console.groupEnd();
   }
 
   // ── Summary ──
