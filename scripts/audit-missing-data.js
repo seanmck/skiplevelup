@@ -24,6 +24,7 @@
  *     calendar year matches the FY number (e.g. Sep 2025 → FY25).
  *   • Equity refreshes are annual, first one ≥12 months after hire.
  *   • A person needs ≥3 months in a FY to expect a perf rating for it.
+ *   • For 3+ year tenures, only the most recent 3 years are checked.
  *   • Talent discussions are semi-annual (~2 per year).
  *
  * This script is READ-ONLY — it never writes to the database.
@@ -50,6 +51,7 @@
     now.getMonth() >= 9 ? now.getFullYear() : now.getFullYear() - 1;
 
   const MIN_MONTHS_FOR_RATING = 3;
+  const MAX_LOOKBACK_YEARS = 3; // only check the most recent 3 years
 
   // ── Helpers ──
 
@@ -182,8 +184,10 @@
       ? Math.min(dateToFY(endDate) - 1, LATEST_RATED_FY)
       : LATEST_RATED_FY;
 
+    // For 3+ year tenures, only check the most recent MAX_LOOKBACK_YEARS FYs.
+    const windowStart = Math.max(firstRatedFY, lastFYToCheck - MAX_LOOKBACK_YEARS + 1);
     const expectedFYs = [];
-    for (let fy = firstRatedFY; fy <= lastFYToCheck; fy++) {
+    for (let fy = windowStart; fy <= lastFYToCheck; fy++) {
       expectedFYs.push(fy);
     }
     const missingFYs = expectedFYs.filter((fy) => !ratingFYs.has(fy));
@@ -220,8 +224,10 @@
       ? Math.min(endDate.getFullYear(), LATEST_REFRESH_YEAR)
       : LATEST_REFRESH_YEAR;
 
+    // For 3+ year tenures, only check the most recent MAX_LOOKBACK_YEARS.
+    const refreshWindowStart = Math.max(firstRefreshYear, lastRefreshYear - MAX_LOOKBACK_YEARS + 1);
     const expectedRefreshYears = [];
-    for (let y = firstRefreshYear; y <= lastRefreshYear; y++) {
+    for (let y = refreshWindowStart; y <= lastRefreshYear; y++) {
       expectedRefreshYears.push(y);
     }
     const missingRefreshYears = expectedRefreshYears.filter(
@@ -332,7 +338,7 @@
     `Ran ${now.toLocaleDateString()} • FY in progress: ${fyLabel(CURRENT_FY)} • Latest rated: ${fyLabel(LATEST_RATED_FY)} • Latest equity refresh year: ${LATEST_REFRESH_YEAR}`
   );
   console.log(
-    `%cAssumptions: ratings mapped by calendar year of reward date; equity starts ≥12mo after hire; 3+ month tenure in a FY to expect a rating.`,
+    `%cAssumptions: ratings mapped by calendar year of reward date; equity starts ≥12mo after hire; 3+ month tenure in a FY to expect a rating; only checks most recent 3 years.`,
     'color: #8A7E6B; font-style: italic;'
   );
 
