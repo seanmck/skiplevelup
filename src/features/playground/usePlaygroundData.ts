@@ -5,7 +5,10 @@ import type { PlaygroundScenario, PlaygroundNode } from '../../types';
 /* ── Scenario CRUD ── */
 
 export function useScenarios() {
-  return useLiveQuery(() => db.playgroundScenarios.orderBy('updatedAt').reverse().toArray()) ?? [];
+  return useLiveQuery(async () => {
+    const all = await db.playgroundScenarios.toArray();
+    return all.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  }) ?? [];
 }
 
 export function useScenario(id: number | undefined) {
