@@ -16,7 +16,6 @@ interface Props {
   photoMap: Map<number, string>;
 }
 
-// Connector lines drawn via SVG overlaid on the chart
 interface ConnectorLine {
   x1: number; y1: number;
   x2: number; y2: number;
@@ -25,50 +24,68 @@ interface ConnectorLine {
 export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, photoMap }: Props) {
   const [draggedId, setDraggedId] = useState<number | null>(null);
   const [dropTargetId, setDropTargetId] = useState<number | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const containerRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const [lines, setLines] = useState<ConnectorLine[]>([]);
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
 
-  // Recompute connector lines whenever tree structure or container changes
+  const toggleCollapse = useCallback((id: number) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  // Recompute connector lines after layout
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    const rect = container.getBoundingClientRect();
-    setContainerSize({ width: rect.width, height: rect.height });
+    // Capture for use inside rAF closure (TS can't narrow across callbacks)
+    const el = container;
 
-    const newLines: ConnectorLine[] = [];
+    // Use requestAnimationFrame to ensure the DOM has fully laid out
+    const raf = requestAnimationFrame(() => {
+      const rect = el.getBoundingClientRect();
+      setContainerSize({ width: el.scrollWidth, height: el.scrollHeight });
 
-    function walkTree(treeNodes: PlaygroundTreeNode[]) {
-      for (const tn of treeNodes) {
-        const parentEl = cardRefs.current.get(tn.node.id!);
-        if (!parentEl) continue;
-        const pRect = parentEl.getBoundingClientRect();
-        const px = pRect.left + pRect.width / 2 - rect.left;
-        const py = pRect.top + pRect.height - rect.top;
+      const newLines: ConnectorLine[] = [];
 
-        for (const child of tn.children) {
-          const childEl = cardRefs.current.get(child.node.id!);
-          if (!childEl) continue;
-          const cRect = childEl.getBoundingClientRect();
-          const cx = cRect.left + cRect.width / 2 - rect.left;
-          const cy = cRect.top - rect.top;
+      function walkTree(treeNodes: PlaygroundTreeNode[]) {
+        for (const tn of treeNodes) {
+          if (collapsed.has(tn.node.id!)) continue;
+          const parentEl = cardRefs.current.get(tn.node.id!);
+          if (!parentEl) continue;
+          const pRect = parentEl.getBoundingClientRect();
+          const px = pRect.left + pRect.width / 2 - rect.left + el.scrollLeft;
+          const py = pRect.top + pRect.height - rect.top + el.scrollTop;
 
-          // Elbow connector: parent bottom → midpoint → child top
-          const midY = py + (cy - py) / 2;
-          newLines.push({ x1: px, y1: py, x2: px, y2: midY });
-          newLines.push({ x1: px, y1: midY, x2: cx, y2: midY });
-          newLines.push({ x1: cx, y1: midY, x2: cx, y2: cy });
+          for (const child of tn.children) {
+            const childEl = cardRefs.current.get(child.node.id!);
+            if (!childEl) continue;
+            const cRect = childEl.getBoundingClientRect();
+            const cx = cRect.left + cRect.width / 2 - rect.left + el.scrollLeft;
+            const cy = cRect.top - rect.top + el.scrollTop;
+
+            const midY = py + (cy - py) / 2;
+            newLines.push({ x1: px, y1: py, x2: px, y2: midY });
+            newLines.push({ x1: px, y1: midY, x2: cx, y2: midY });
+            newLines.push({ x1: cx, y1: midY, x2: cx, y2: cy });
+          }
+
+          walkTree(tn.children);
         }
-
-        walkTree(tn.children);
       }
-    }
 
-    walkTree(roots);
-    setLines(newLines);
-  }, [roots, allNodes]);
+      walkTree(roots);
+      setLines(newLines);
+    });
+
+    return () => cancelAnimationFrame(raf);
+  }, [roots, allNodes, collapsed]);
 
   const setCardRef = useCallback((id: number, el: HTMLDivElement | null) => {
     if (el) cardRefs.current.set(id, el);
@@ -137,7 +154,7 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
     >
       {/* SVG connector lines */}
       <svg
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute top-0 left-0"
         width={containerSize.width || '100%'}
         height={containerSize.height || '100%'}
         style={{ zIndex: 0 }}
@@ -153,25 +170,54 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
         ))}
       </svg>
 
-      {/* Layered tree */}
-      <div className="relative" style={{ zIndex: 1 }}>
+      {/* Top-level managers in a horizontal row */}
+      <div className="relative flex items-start justify-center gap-8 flex-wrap" style={{ zIndex: 1 }}>
         {roots.map((root) => (
-          <OrgSubtree
-            key={root.node.id}
-            treeNode={root}
-            allNodes={allNodes}
-            photoMap={photoMap}
-            draggedId={draggedId}
-            dropTargetId={dropTargetId}
-            selectedNodeId={selectedNodeId}
-            onDragStart={handleDragStart}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            onDragEnd={handleDragEnd}
-            onSelectNode={onSelectNode}
-            setCardRef={setCardRef}
-          />
+          <div key={root.node.id} className="flex flex-col items-center">
+            <OrgCard
+              node={root.node}
+              photoMap={photoMap}
+              isDragging={draggedId === root.node.id}
+              isDropTarget={dropTargetId === root.node.id}
+              isSelected={selectedNodeId === root.node.id}
+              hasChildren={root.children.length > 0}
+              isCollapsed={collapsed.has(root.node.id!)}
+              onToggleCollapse={toggleCollapse}
+              onDragStart={handleDragStart}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              onDragEnd={handleDragEnd}
+              onSelectNode={onSelectNode}
+              setCardRef={setCardRef}
+            />
+
+            {/* Collapsible subtree */}
+            {root.children.length > 0 && !collapsed.has(root.node.id!) && (
+              <div className="flex items-start justify-center gap-4 mt-8">
+                {root.children.map((child) => (
+                  <OrgSubtree
+                    key={child.node.id}
+                    treeNode={child}
+                    allNodes={allNodes}
+                    photoMap={photoMap}
+                    draggedId={draggedId}
+                    dropTargetId={dropTargetId}
+                    selectedNodeId={selectedNodeId}
+                    collapsed={collapsed}
+                    onToggleCollapse={toggleCollapse}
+                    onDragStart={handleDragStart}
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
+                    onDragEnd={handleDragEnd}
+                    onSelectNode={onSelectNode}
+                    setCardRef={setCardRef}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
         ))}
       </div>
 
@@ -197,7 +243,7 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
   );
 }
 
-/** Recursively renders a centered subtree: parent card on top, children below */
+/** Recursively renders a centered subtree */
 function OrgSubtree({
   treeNode,
   allNodes,
@@ -205,6 +251,8 @@ function OrgSubtree({
   draggedId,
   dropTargetId,
   selectedNodeId,
+  collapsed,
+  onToggleCollapse,
   onDragStart,
   onDragOver,
   onDragLeave,
@@ -219,6 +267,8 @@ function OrgSubtree({
   draggedId: number | null;
   dropTargetId: number | null;
   selectedNodeId: number | null;
+  collapsed: Set<number>;
+  onToggleCollapse: (id: number) => void;
   onDragStart: (e: React.DragEvent, id: number) => void;
   onDragOver: (e: React.DragEvent, id: number) => void;
   onDragLeave: () => void;
@@ -229,6 +279,7 @@ function OrgSubtree({
 }) {
   const { node } = treeNode;
   const nodeId = node.id!;
+  const isCollapsed = collapsed.has(nodeId);
 
   return (
     <div className="flex flex-col items-center">
@@ -238,6 +289,9 @@ function OrgSubtree({
         isDragging={draggedId === nodeId}
         isDropTarget={dropTargetId === nodeId}
         isSelected={selectedNodeId === nodeId}
+        hasChildren={treeNode.children.length > 0}
+        isCollapsed={isCollapsed}
+        onToggleCollapse={onToggleCollapse}
         onDragStart={onDragStart}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
@@ -247,7 +301,7 @@ function OrgSubtree({
         setCardRef={setCardRef}
       />
 
-      {treeNode.children.length > 0 && (
+      {treeNode.children.length > 0 && !isCollapsed && (
         <div className="flex items-start justify-center gap-4 mt-8">
           {treeNode.children.map((child) => (
             <OrgSubtree
@@ -258,6 +312,8 @@ function OrgSubtree({
               draggedId={draggedId}
               dropTargetId={dropTargetId}
               selectedNodeId={selectedNodeId}
+              collapsed={collapsed}
+              onToggleCollapse={onToggleCollapse}
               onDragStart={onDragStart}
               onDragOver={onDragOver}
               onDragLeave={onDragLeave}
@@ -280,6 +336,9 @@ function OrgCard({
   isDragging,
   isDropTarget,
   isSelected,
+  hasChildren,
+  isCollapsed,
+  onToggleCollapse,
   onDragStart,
   onDragOver,
   onDragLeave,
@@ -293,6 +352,9 @@ function OrgCard({
   isDragging: boolean;
   isDropTarget: boolean;
   isSelected: boolean;
+  hasChildren: boolean;
+  isCollapsed: boolean;
+  onToggleCollapse: (id: number) => void;
   onDragStart: (e: React.DragEvent, id: number) => void;
   onDragOver: (e: React.DragEvent, id: number) => void;
   onDragLeave: () => void;
@@ -314,7 +376,6 @@ function OrgCard({
       onDragLeave={onDragLeave}
       onDrop={(e) => onDrop(e, nodeId)}
       onDragEnd={onDragEnd}
-      onClick={() => onSelectNode(node)}
       className="flex flex-col items-center text-center rounded-lg px-4 py-3 transition-all cursor-grab active:cursor-grabbing"
       style={{
         width: '160px',
@@ -335,7 +396,7 @@ function OrgCard({
       }}
     >
       {/* Photo / Avatar */}
-      <div className="mb-2">
+      <div className="mb-2" onClick={() => onSelectNode(node)}>
         {isHypothetical ? (
           <div
             className="flex items-center justify-center rounded-full"
@@ -356,12 +417,14 @@ function OrgCard({
         )}
       </div>
 
-      {/* Name */}
-      <div className="font-medium text-walnut text-sm leading-tight truncate w-full">
+      {/* Name — click to open drawer */}
+      <div
+        className="font-medium text-walnut text-sm leading-tight truncate w-full cursor-pointer"
+        onClick={() => onSelectNode(node)}
+      >
         {node.label}
       </div>
 
-      {/* Hypothetical badge */}
       {isHypothetical && (
         <span
           className="mt-1 rounded px-1.5 py-0.5 font-mono text-[9px]"
@@ -376,13 +439,17 @@ function OrgCard({
         </span>
       )}
 
-      {/* Role */}
-      <div className="text-xs text-warm-gray mt-0.5 truncate w-full">{node.role}</div>
+      <div
+        className="text-xs text-warm-gray mt-0.5 truncate w-full cursor-pointer"
+        onClick={() => onSelectNode(node)}
+      >
+        {node.role}
+      </div>
 
-      {/* Charter */}
       {node.charter && (
         <div
-          className="mt-1 text-[11px] leading-snug w-full"
+          className="mt-1 text-[11px] leading-snug w-full cursor-pointer"
+          onClick={() => onSelectNode(node)}
           style={{
             color: 'var(--color-moss)',
             fontStyle: 'italic',
@@ -394,6 +461,26 @@ function OrgCard({
         >
           {node.charter}
         </div>
+      )}
+
+      {/* Collapse / expand toggle */}
+      {hasChildren && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onToggleCollapse(nodeId); }}
+          className="mt-2 flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-mono transition-colors"
+          style={{
+            background: 'var(--color-cream-card)',
+            color: 'var(--color-warm-gray)',
+            border: '1px solid var(--color-border)',
+            cursor: 'pointer',
+            letterSpacing: '0.06em',
+          }}
+        >
+          <span className={`inline-block transition-transform ${isCollapsed ? '' : 'rotate-90'}`} style={{ fontSize: '8px' }}>
+            ▶
+          </span>
+          {isCollapsed ? 'Expand' : 'Collapse'}
+        </button>
       )}
     </div>
   );

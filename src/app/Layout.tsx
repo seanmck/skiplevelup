@@ -181,7 +181,7 @@ export function Layout() {
       <main className="relative flex-1 overflow-auto">
         <TopoWatermark />
         <div className="relative px-10 pt-7 pb-12">
-          <div className="mx-auto max-w-[1180px]">
+          <div className={location.pathname.startsWith('/playground') ? '' : 'mx-auto max-w-[1180px]'}>
             {/* Top crumb row */}
             <div className="flex items-baseline justify-between">
               <span className="cs-eyebrow">{pageBreadcrumb(location.pathname)}</span>
