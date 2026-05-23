@@ -149,7 +149,7 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
   return (
     <div
       ref={containerRef}
-      className="relative overflow-x-auto pb-8"
+      className="relative pb-8"
       style={{ minHeight: '200px' }}
     >
       {/* SVG connector lines */}
