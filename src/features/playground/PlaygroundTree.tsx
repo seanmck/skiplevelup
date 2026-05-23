@@ -21,6 +21,14 @@ interface ConnectorLine {
   x2: number; y2: number;
 }
 
+function countDescendants(treeNode: PlaygroundTreeNode): number {
+  let count = treeNode.children.length;
+  for (const child of treeNode.children) {
+    count += countDescendants(child);
+  }
+  return count;
+}
+
 export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, photoMap }: Props) {
   const [draggedId, setDraggedId] = useState<number | null>(null);
   const [dropTargetId, setDropTargetId] = useState<number | null>(null);
@@ -182,6 +190,7 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
               isSelected={selectedNodeId === root.node.id}
               hasChildren={root.children.length > 0}
               isCollapsed={collapsed.has(root.node.id!)}
+              descendantCount={countDescendants(root)}
               onToggleCollapse={toggleCollapse}
               onDragStart={handleDragStart}
               onDragOver={handleDragOver}
@@ -291,6 +300,7 @@ function OrgSubtree({
         isSelected={selectedNodeId === nodeId}
         hasChildren={treeNode.children.length > 0}
         isCollapsed={isCollapsed}
+        descendantCount={countDescendants(treeNode)}
         onToggleCollapse={onToggleCollapse}
         onDragStart={onDragStart}
         onDragOver={onDragOver}
@@ -338,6 +348,7 @@ function OrgCard({
   isSelected,
   hasChildren,
   isCollapsed,
+  descendantCount,
   onToggleCollapse,
   onDragStart,
   onDragOver,
@@ -354,6 +365,7 @@ function OrgCard({
   isSelected: boolean;
   hasChildren: boolean;
   isCollapsed: boolean;
+  descendantCount: number;
   onToggleCollapse: (id: number) => void;
   onDragStart: (e: React.DragEvent, id: number) => void;
   onDragOver: (e: React.DragEvent, id: number) => void;
@@ -424,6 +436,16 @@ function OrgCard({
       >
         {node.label}
       </div>
+
+      {/* Team size badge */}
+      {descendantCount > 0 && (
+        <span
+          className="mt-1 font-mono text-[10px]"
+          style={{ color: 'var(--color-warm-gray)', letterSpacing: '0.04em' }}
+        >
+          {descendantCount} {descendantCount === 1 ? 'report' : 'reports'}
+        </span>
+      )}
 
       {isHypothetical && (
         <span
