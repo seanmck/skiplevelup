@@ -1,5 +1,6 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useLayoutEffect } from 'react';
 import type { PlaygroundNode } from '../../types';
+import { Avatar } from '../../shared/Avatar';
 import {
   type PlaygroundTreeNode,
   reparentNode,
@@ -11,32 +12,67 @@ interface Props {
   allNodes: PlaygroundNode[];
   onSelectNode: (node: PlaygroundNode) => void;
   selectedNodeId: number | null;
+  /** Map from sourcePersonId → photo URL */
+  photoMap: Map<number, string>;
 }
 
-export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId }: Props) {
+// Connector lines drawn via SVG overlaid on the chart
+interface ConnectorLine {
+  x1: number; y1: number;
+  x2: number; y2: number;
+}
+
+export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, photoMap }: Props) {
   const [draggedId, setDraggedId] = useState<number | null>(null);
   const [dropTargetId, setDropTargetId] = useState<number | null>(null);
-  const [expanded, setExpanded] = useState<Set<number>>(() => {
-    const ids = new Set<number>();
-    function walk(nodes: PlaygroundTreeNode[], depth: number) {
-      for (const n of nodes) {
-        if (n.node.id && n.children.length > 0 && depth < 3) {
-          ids.add(n.node.id);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const cardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const [lines, setLines] = useState<ConnectorLine[]>([]);
+  const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+
+  // Recompute connector lines whenever tree structure or container changes
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const rect = container.getBoundingClientRect();
+    setContainerSize({ width: rect.width, height: rect.height });
+
+    const newLines: ConnectorLine[] = [];
+
+    function walkTree(treeNodes: PlaygroundTreeNode[]) {
+      for (const tn of treeNodes) {
+        const parentEl = cardRefs.current.get(tn.node.id!);
+        if (!parentEl) continue;
+        const pRect = parentEl.getBoundingClientRect();
+        const px = pRect.left + pRect.width / 2 - rect.left;
+        const py = pRect.top + pRect.height - rect.top;
+
+        for (const child of tn.children) {
+          const childEl = cardRefs.current.get(child.node.id!);
+          if (!childEl) continue;
+          const cRect = childEl.getBoundingClientRect();
+          const cx = cRect.left + cRect.width / 2 - rect.left;
+          const cy = cRect.top - rect.top;
+
+          // Elbow connector: parent bottom → midpoint → child top
+          const midY = py + (cy - py) / 2;
+          newLines.push({ x1: px, y1: py, x2: px, y2: midY });
+          newLines.push({ x1: px, y1: midY, x2: cx, y2: midY });
+          newLines.push({ x1: cx, y1: midY, x2: cx, y2: cy });
         }
-        walk(n.children, depth + 1);
+
+        walkTree(tn.children);
       }
     }
-    walk(roots, 0);
-    return ids;
-  });
 
-  const toggleExpand = useCallback((id: number) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    walkTree(roots);
+    setLines(newLines);
+  }, [roots, allNodes]);
+
+  const setCardRef = useCallback((id: number, el: HTMLDivElement | null) => {
+    if (el) cardRefs.current.set(id, el);
+    else cardRefs.current.delete(id);
   }, []);
 
   const handleDragStart = useCallback((e: React.DragEvent, nodeId: number) => {
@@ -48,7 +84,6 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId }
   const handleDragOver = useCallback((e: React.DragEvent, targetId: number) => {
     e.preventDefault();
     if (draggedId === null || draggedId === targetId) return;
-    // Prevent dropping a node onto its own descendant
     if (isDescendantOf(targetId, draggedId, allNodes)) return;
     e.dataTransfer.dropEffect = 'move';
     setDropTargetId(targetId);
@@ -64,8 +99,6 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId }
     if (draggedId === null || draggedId === targetId) return;
     if (isDescendantOf(targetId, draggedId, allNodes)) return;
     await reparentNode(draggedId, targetId);
-    // Auto-expand the target so user can see the moved node
-    setExpanded((prev) => new Set([...prev, targetId]));
     setDraggedId(null);
   }, [draggedId, allNodes]);
 
@@ -74,7 +107,6 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId }
     setDropTargetId(null);
   }, []);
 
-  // Drop zone for making a node top-level
   const handleRootDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault();
     if (draggedId === null) return;
@@ -98,25 +130,50 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId }
   }
 
   return (
-    <div className="space-y-1">
-      {roots.map((treeNode) => (
-        <PlaygroundTreeNodeRow
-          key={treeNode.node.id}
-          treeNode={treeNode}
-          depth={0}
-          expanded={expanded}
-          toggleExpand={toggleExpand}
-          draggedId={draggedId}
-          dropTargetId={dropTargetId}
-          selectedNodeId={selectedNodeId}
-          onDragStart={handleDragStart}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-          onDragEnd={handleDragEnd}
-          onSelectNode={onSelectNode}
-        />
-      ))}
+    <div
+      ref={containerRef}
+      className="relative overflow-x-auto pb-8"
+      style={{ minHeight: '200px' }}
+    >
+      {/* SVG connector lines */}
+      <svg
+        className="pointer-events-none absolute inset-0"
+        width={containerSize.width || '100%'}
+        height={containerSize.height || '100%'}
+        style={{ zIndex: 0 }}
+      >
+        {lines.map((line, i) => (
+          <line
+            key={i}
+            x1={line.x1} y1={line.y1}
+            x2={line.x2} y2={line.y2}
+            stroke="var(--color-rule)"
+            strokeWidth="1.5"
+          />
+        ))}
+      </svg>
+
+      {/* Layered tree */}
+      <div className="relative" style={{ zIndex: 1 }}>
+        {roots.map((root) => (
+          <OrgSubtree
+            key={root.node.id}
+            treeNode={root}
+            allNodes={allNodes}
+            photoMap={photoMap}
+            draggedId={draggedId}
+            dropTargetId={dropTargetId}
+            selectedNodeId={selectedNodeId}
+            onDragStart={handleDragStart}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            onDragEnd={handleDragEnd}
+            onSelectNode={onSelectNode}
+            setCardRef={setCardRef}
+          />
+        ))}
+      </div>
 
       {/* Root drop zone */}
       {draggedId !== null && (
@@ -124,11 +181,13 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId }
           onDragOver={handleRootDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleRootDrop}
-          className="mt-2 rounded-lg border-2 border-dashed px-4 py-3 text-center text-xs transition-colors"
+          className="mt-6 rounded-lg border-2 border-dashed px-4 py-3 text-center text-xs transition-colors"
           style={{
             borderColor: dropTargetId === -1 ? 'var(--color-moss)' : 'var(--color-border)',
             background: dropTargetId === -1 ? 'rgba(63,93,74,0.06)' : 'transparent',
             color: 'var(--color-warm-gray)',
+            position: 'relative',
+            zIndex: 1,
           }}
         >
           Drop here to make top-level
@@ -138,11 +197,11 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId }
   );
 }
 
-function PlaygroundTreeNodeRow({
+/** Recursively renders a centered subtree: parent card on top, children below */
+function OrgSubtree({
   treeNode,
-  depth,
-  expanded,
-  toggleExpand,
+  allNodes,
+  photoMap,
   draggedId,
   dropTargetId,
   selectedNodeId,
@@ -152,11 +211,11 @@ function PlaygroundTreeNodeRow({
   onDrop,
   onDragEnd,
   onSelectNode,
+  setCardRef,
 }: {
   treeNode: PlaygroundTreeNode;
-  depth: number;
-  expanded: Set<number>;
-  toggleExpand: (id: number) => void;
+  allNodes: PlaygroundNode[];
+  photoMap: Map<number, string>;
   draggedId: number | null;
   dropTargetId: number | null;
   selectedNodeId: number | null;
@@ -166,117 +225,36 @@ function PlaygroundTreeNodeRow({
   onDrop: (e: React.DragEvent, id: number) => void;
   onDragEnd: () => void;
   onSelectNode: (node: PlaygroundNode) => void;
+  setCardRef: (id: number, el: HTMLDivElement | null) => void;
 }) {
-  const nodeRef = useRef<HTMLDivElement>(null);
   const { node } = treeNode;
   const nodeId = node.id!;
-  const hasChildren = treeNode.children.length > 0;
-  const isExpanded = expanded.has(nodeId);
-  const isDragging = draggedId === nodeId;
-  const isDropTarget = dropTargetId === nodeId;
-  const isSelected = selectedNodeId === nodeId;
-  const isHypothetical = node.sourcePersonId === null;
 
   return (
-    <div>
-      <div
-        ref={nodeRef}
-        draggable
-        onDragStart={(e) => onDragStart(e, nodeId)}
-        onDragOver={(e) => onDragOver(e, nodeId)}
+    <div className="flex flex-col items-center">
+      <OrgCard
+        node={node}
+        photoMap={photoMap}
+        isDragging={draggedId === nodeId}
+        isDropTarget={dropTargetId === nodeId}
+        isSelected={selectedNodeId === nodeId}
+        onDragStart={onDragStart}
+        onDragOver={onDragOver}
         onDragLeave={onDragLeave}
-        onDrop={(e) => onDrop(e, nodeId)}
+        onDrop={onDrop}
         onDragEnd={onDragEnd}
-        className="flex items-center gap-2 rounded-lg px-3 py-2 transition-colors cursor-grab active:cursor-grabbing"
-        style={{
-          paddingLeft: `${depth * 24 + 12}px`,
-          opacity: isDragging ? 0.4 : 1,
-          background: isDropTarget
-            ? 'rgba(63,93,74,0.12)'
-            : isSelected
-              ? 'var(--color-cream-card)'
-              : 'transparent',
-          outline: isDropTarget ? '2px solid var(--color-moss)' : 'none',
-          outlineOffset: '-2px',
-          borderRadius: '8px',
-        }}
-      >
-        {/* Expand toggle */}
-        {hasChildren ? (
-          <button
-            onClick={(e) => { e.stopPropagation(); toggleExpand(nodeId); }}
-            className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-warm-gray hover:text-walnut transition-colors"
-          >
-            <span className={`text-xs transition-transform ${isExpanded ? 'rotate-90' : ''}`}>
-              &#9654;
-            </span>
-          </button>
-        ) : (
-          <span className="w-5 flex-shrink-0" />
-        )}
+        onSelectNode={onSelectNode}
+        setCardRef={setCardRef}
+      />
 
-        {/* Node content — click to select */}
-        <button
-          onClick={() => onSelectNode(node)}
-          className="flex flex-1 items-start gap-3 min-w-0 text-left bg-transparent border-none cursor-pointer p-0"
-        >
-          {/* Avatar placeholder */}
-          <div
-            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-xs font-medium"
-            style={{
-              background: isHypothetical ? 'var(--color-mist)' : 'var(--color-ink)',
-              color: 'var(--color-paper)',
-              border: isHypothetical ? '2px dashed var(--color-warm-gray)' : 'none',
-            }}
-          >
-            {node.label.charAt(0).toUpperCase()}
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="font-medium text-walnut truncate">{node.label}</span>
-              {isHypothetical && (
-                <span
-                  className="rounded px-1.5 py-0.5 font-mono text-[9px]"
-                  style={{
-                    background: 'var(--color-mist)',
-                    color: 'var(--color-paper)',
-                    letterSpacing: '0.08em',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  New
-                </span>
-              )}
-            </div>
-            <div className="text-sm text-warm-gray truncate">{node.role}</div>
-            {node.charter && (
-              <div
-                className="mt-0.5 text-xs truncate"
-                style={{ color: 'var(--color-moss)', fontStyle: 'italic' }}
-              >
-                {node.charter}
-              </div>
-            )}
-          </div>
-
-          {hasChildren && (
-            <span className="flex-shrink-0 self-center font-mono text-[11px] text-warm-gray/60">
-              {countDescendants(treeNode)}
-            </span>
-          )}
-        </button>
-      </div>
-
-      {isExpanded && hasChildren && (
-        <div>
+      {treeNode.children.length > 0 && (
+        <div className="flex items-start justify-center gap-4 mt-8">
           {treeNode.children.map((child) => (
-            <PlaygroundTreeNodeRow
+            <OrgSubtree
               key={child.node.id}
               treeNode={child}
-              depth={depth + 1}
-              expanded={expanded}
-              toggleExpand={toggleExpand}
+              allNodes={allNodes}
+              photoMap={photoMap}
               draggedId={draggedId}
               dropTargetId={dropTargetId}
               selectedNodeId={selectedNodeId}
@@ -286,6 +264,7 @@ function PlaygroundTreeNodeRow({
               onDrop={onDrop}
               onDragEnd={onDragEnd}
               onSelectNode={onSelectNode}
+              setCardRef={setCardRef}
             />
           ))}
         </div>
@@ -294,10 +273,128 @@ function PlaygroundTreeNodeRow({
   );
 }
 
-function countDescendants(treeNode: PlaygroundTreeNode): number {
-  let count = treeNode.children.length;
-  for (const child of treeNode.children) {
-    count += countDescendants(child);
-  }
-  return count;
+/** Individual person card in the org chart */
+function OrgCard({
+  node,
+  photoMap,
+  isDragging,
+  isDropTarget,
+  isSelected,
+  onDragStart,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  onDragEnd,
+  onSelectNode,
+  setCardRef,
+}: {
+  node: PlaygroundNode;
+  photoMap: Map<number, string>;
+  isDragging: boolean;
+  isDropTarget: boolean;
+  isSelected: boolean;
+  onDragStart: (e: React.DragEvent, id: number) => void;
+  onDragOver: (e: React.DragEvent, id: number) => void;
+  onDragLeave: () => void;
+  onDrop: (e: React.DragEvent, id: number) => void;
+  onDragEnd: () => void;
+  onSelectNode: (node: PlaygroundNode) => void;
+  setCardRef: (id: number, el: HTMLDivElement | null) => void;
+}) {
+  const nodeId = node.id!;
+  const isHypothetical = node.sourcePersonId === null;
+  const photo = node.sourcePersonId !== null ? photoMap.get(node.sourcePersonId) : undefined;
+
+  return (
+    <div
+      ref={(el) => setCardRef(nodeId, el)}
+      draggable
+      onDragStart={(e) => onDragStart(e, nodeId)}
+      onDragOver={(e) => onDragOver(e, nodeId)}
+      onDragLeave={onDragLeave}
+      onDrop={(e) => onDrop(e, nodeId)}
+      onDragEnd={onDragEnd}
+      onClick={() => onSelectNode(node)}
+      className="flex flex-col items-center text-center rounded-lg px-4 py-3 transition-all cursor-grab active:cursor-grabbing"
+      style={{
+        width: '160px',
+        opacity: isDragging ? 0.35 : 1,
+        background: isDropTarget
+          ? 'rgba(63,93,74,0.12)'
+          : isSelected
+            ? 'var(--color-cream-card)'
+            : 'var(--color-paper)',
+        border: isDropTarget
+          ? '2px solid var(--color-moss)'
+          : isSelected
+            ? '2px solid var(--color-gold)'
+            : '1px solid var(--color-border)',
+        boxShadow: isSelected
+          ? '0 2px 8px rgba(0,0,0,0.08)'
+          : '0 1px 3px rgba(0,0,0,0.04)',
+      }}
+    >
+      {/* Photo / Avatar */}
+      <div className="mb-2">
+        {isHypothetical ? (
+          <div
+            className="flex items-center justify-center rounded-full"
+            style={{
+              width: '44px',
+              height: '44px',
+              background: 'var(--color-mist)',
+              color: 'var(--color-paper)',
+              border: '2px dashed var(--color-warm-gray)',
+              fontSize: '16px',
+              fontWeight: 600,
+            }}
+          >
+            {node.label.charAt(0).toUpperCase()}
+          </div>
+        ) : (
+          <Avatar name={node.label} photo={photo} size="base" />
+        )}
+      </div>
+
+      {/* Name */}
+      <div className="font-medium text-walnut text-sm leading-tight truncate w-full">
+        {node.label}
+      </div>
+
+      {/* Hypothetical badge */}
+      {isHypothetical && (
+        <span
+          className="mt-1 rounded px-1.5 py-0.5 font-mono text-[9px]"
+          style={{
+            background: 'var(--color-mist)',
+            color: 'var(--color-paper)',
+            letterSpacing: '0.08em',
+            textTransform: 'uppercase',
+          }}
+        >
+          New
+        </span>
+      )}
+
+      {/* Role */}
+      <div className="text-xs text-warm-gray mt-0.5 truncate w-full">{node.role}</div>
+
+      {/* Charter */}
+      {node.charter && (
+        <div
+          className="mt-1 text-[11px] leading-snug w-full"
+          style={{
+            color: 'var(--color-moss)',
+            fontStyle: 'italic',
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
+            overflow: 'hidden',
+          }}
+        >
+          {node.charter}
+        </div>
+      )}
+    </div>
+  );
 }

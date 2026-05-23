@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router';
 import {
   useScenario,
   usePlaygroundNodes,
+  usePersonPhotos,
   renameScenario,
   addHypotheticalNode,
   buildPlaygroundTree,
@@ -16,6 +17,7 @@ export function PlaygroundEditorPage() {
   const scenarioId = rawId ? parseInt(rawId, 10) : undefined;
   const scenario = useScenario(scenarioId);
   const nodes = usePlaygroundNodes(scenarioId);
+  const photoMap = usePersonPhotos(nodes);
   const roots = buildPlaygroundTree(nodes);
 
   const [selectedNodeId, setSelectedNodeId] = useState<number | null>(null);
@@ -162,6 +164,7 @@ export function PlaygroundEditorPage() {
         allNodes={nodes}
         onSelectNode={handleSelectNode}
         selectedNodeId={selectedNodeId}
+        photoMap={photoMap}
       />
 
       {/* Detail drawer */}

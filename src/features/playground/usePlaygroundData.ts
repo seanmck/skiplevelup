@@ -2,6 +2,24 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import type { PlaygroundScenario, PlaygroundNode } from '../../types';
 
+/** Map sourcePersonId → photo URL for real people linked in a scenario. */
+export function usePersonPhotos(nodes: PlaygroundNode[]): Map<number, string> {
+  const sourceIds = nodes
+    .filter((n) => n.sourcePersonId !== null)
+    .map((n) => n.sourcePersonId!);
+
+  const people = useLiveQuery(async () => {
+    if (sourceIds.length === 0) return [];
+    return db.people.where('id').anyOf(sourceIds).toArray();
+  }, [sourceIds.join(',')]) ?? [];
+
+  const map = new Map<number, string>();
+  for (const p of people) {
+    if (p.id && p.photo) map.set(p.id, p.photo);
+  }
+  return map;
+}
+
 /* ── Scenario CRUD ── */
 
 export function useScenarios() {
