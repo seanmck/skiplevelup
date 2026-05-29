@@ -10,6 +10,7 @@ import { PromosPage } from '../features/promos/PromosPage';
 import { CheckInsPage } from '../features/checkins/CheckInsPage';
 import { FollowUpsPage } from '../features/followups/FollowUpsPage';
 import { MeetingModePage } from '../features/talent-discussion/MeetingModePage';
+import { PromoDiscussionPage } from '../features/promo-discussion/PromoDiscussionPage';
 import { TeamOverviewPage } from '../features/team-overview/TeamOverviewPage';
 import { HelpPage } from '../features/help/HelpPage';
 import { CohortPage } from '../features/cohorts/CohortPage';
@@ -26,6 +27,7 @@ export const routes: RouteObject[] = [
       { path: '/person/:id/capture', element: <CaptureFlow /> },
       { path: '/follow-ups', element: <FollowUpsPage /> },
       { path: '/promos', element: <PromosPage /> },
+      { path: '/promos/discussion', element: <PromoDiscussionPage /> },
       { path: '/talent-discussion/overview', element: <TeamOverviewPage /> },
       { path: '/talent-discussion/cohorts', element: <CohortPage /> },
       { path: '/talent-discussion/meeting', element: <MeetingModePage /> },

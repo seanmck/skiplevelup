@@ -713,8 +713,23 @@ export function PromosPage() {
 
   return (
     <div>
-      <div className="mb-8">
+      <div className="mb-8 flex items-center justify-between">
         <h1 className="text-3xl font-bold text-walnut">Promotions</h1>
+        <Link
+          to="/promos/discussion"
+          className="cs-mono flex items-center gap-2 text-[11px] uppercase"
+          style={{
+            letterSpacing: '0.1em',
+            padding: '7px 14px',
+            background: 'var(--color-ink)',
+            color: 'var(--color-paper)',
+            borderRadius: '3px',
+            textDecoration: 'none',
+            border: '1px solid var(--color-ink)',
+          }}
+        >
+          Promo Discussion →
+        </Link>
       </div>
 
       <div className="mb-8 border-b border-border">

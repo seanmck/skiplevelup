@@ -10,6 +10,7 @@ import type {
   ThemeCoverage,
   TalentDiscussion,
   Tag,
+  PromoRubricAssessment,
 } from '../types';
 
 export class SkipLevelDB extends Dexie {
@@ -23,6 +24,7 @@ export class SkipLevelDB extends Dexie {
   themeCoverage!: Table<ThemeCoverage, number>;
   talentDiscussions!: Table<TalentDiscussion, number>;
   tags!: Table<Tag, number>;
+  promoRubricAssessments!: Table<PromoRubricAssessment, number>;
 
   constructor() {
     super('SkipLevelUpDB');
@@ -48,6 +50,9 @@ export class SkipLevelDB extends Dexie {
     });
     this.version(5).stores({
       tags: '++id, personId, value',
+    });
+    this.version(6).stores({
+      promoRubricAssessments: '++id, personId, cycle, &[personId+cycle]',
     });
   }
 }
