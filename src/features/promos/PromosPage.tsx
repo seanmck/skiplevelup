@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useActivePeople } from '../../db/hooks/usePeople';
 import { updatePerson } from '../../db/hooks/usePeople';
+import { PromoDiscussionPanel } from '../promo-discussion/PromoDiscussionPage';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { Avatar } from '../../shared/Avatar';
@@ -696,7 +697,7 @@ function LevelDistribution({
   );
 }
 
-type PromoTab = 'projected' | 'completed' | 'levels' | 'review';
+type PromoTab = 'projected' | 'completed' | 'levels' | 'review' | 'discussion';
 
 export function PromosPage() {
   const [tab, setTab] = useState<PromoTab>('projected');
@@ -713,23 +714,8 @@ export function PromosPage() {
 
   return (
     <div>
-      <div className="mb-8 flex items-center justify-between">
+      <div className="mb-8">
         <h1 className="text-3xl font-bold text-walnut">Promotions</h1>
-        <Link
-          to="/promos/discussion"
-          className="cs-mono flex items-center gap-2 text-[11px] uppercase"
-          style={{
-            letterSpacing: '0.1em',
-            padding: '7px 14px',
-            background: 'var(--color-ink)',
-            color: 'var(--color-paper)',
-            borderRadius: '3px',
-            textDecoration: 'none',
-            border: '1px solid var(--color-ink)',
-          }}
-        >
-          Promo Discussion →
-        </Link>
       </div>
 
       <div className="mb-8 border-b border-border">
@@ -774,6 +760,16 @@ export function PromosPage() {
           >
             Review
           </button>
+          <button
+            onClick={() => setTab('discussion')}
+            className={`pb-2.5 text-sm font-medium transition-colors ${
+              tab === 'discussion'
+                ? 'border-b-2 border-walnut text-walnut'
+                : 'text-warm-gray hover:text-walnut'
+            }`}
+          >
+            Discussion
+          </button>
         </nav>
       </div>
 
@@ -781,6 +777,7 @@ export function PromosPage() {
       {tab === 'completed' && <CompletedTimeline rewards={rewards} people={people} />}
       {tab === 'levels' && <LevelsTab rewards={rewards} people={people} />}
       {tab === 'review' && <ReviewTab people={people} rewards={rewards} />}
+      {tab === 'discussion' && <PromoDiscussionPanel />}
     </div>
   );
 }

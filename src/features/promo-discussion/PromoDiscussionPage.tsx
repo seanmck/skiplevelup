@@ -435,7 +435,7 @@ function ManagerNote({
 
 /* ── Main Page Component (Layout D) ── */
 
-export function PromoDiscussionPage() {
+export function PromoDiscussionPanel() {
   const allPeople = useActivePeople();
   const quarters = useMemo(() => getPromoQuarters(), []);
   const [selectedQuarter, setSelectedQuarter] = useState(quarters[0]?.value ?? '');
@@ -556,7 +556,7 @@ export function PromoDiscussionPage() {
   return (
     <div
       className="cs-card"
-      style={{ height: 'calc(100vh - 140px)', display: 'grid', gridTemplateColumns: '280px 1fr', overflow: 'hidden' }}
+      style={{ height: 'calc(100vh - 260px)', minHeight: '500px', display: 'grid', gridTemplateColumns: '280px 1fr', overflow: 'hidden' }}
     >
       {/* LEFT — candidate list */}
       <div
