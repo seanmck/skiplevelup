@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { ImportFlow } from '../import/ImportFlow';
 import { PromoImportFlow } from '../import/PromoImportFlow';
 import { TalentDiscussionPage } from '../talent-discussion/TalentDiscussionPage';
+import { RubricImportFlow } from '../promo-discussion/RubricImportFlow';
 import { BackupPanel } from '../backup/BackupPanel';
 import { OrgExportPanel } from '../backup/OrgExportPanel';
 
-type SettingsTab = 'import' | 'promos' | 'talent' | 'share' | 'backup';
+type SettingsTab = 'import' | 'promos' | 'talent' | 'rubric' | 'share' | 'backup';
 
 const tabs: { key: SettingsTab; label: string }[] = [
   { key: 'import', label: 'Import People' },
   { key: 'promos', label: 'Import Promos' },
   { key: 'talent', label: 'Talent Discussion' },
+  { key: 'rubric', label: 'Promo Rubric' },
   { key: 'share', label: 'Share with Manager' },
   { key: 'backup', label: 'Backup & Restore' },
 ];
@@ -46,6 +48,7 @@ export function SettingsPage() {
         {tab === 'import' && <ImportFlow inline />}
         {tab === 'promos' && <PromoImportFlow inline />}
         {tab === 'talent' && <TalentDiscussionPage hideHeader />}
+        {tab === 'rubric' && <RubricImportFlow inline />}
         {tab === 'share' && <OrgExportPanel />}
         {tab === 'backup' && <BackupPanel inline />}
       </div>

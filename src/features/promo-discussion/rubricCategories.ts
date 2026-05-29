@@ -27,7 +27,7 @@ export const RUBRIC_CATEGORIES: RubricCategory[] = [
   },
   {
     id: 'outcomes',
-    name: 'Outcome Rigor',
+    name: 'Landing Over Launching / Outcome Rigor',
     short: 'Outcomes',
     solid:
       'Delivers on commitments reliably and measures results. Defines success criteria upfront. Follows through on launched work to verify it achieved its goals.',
