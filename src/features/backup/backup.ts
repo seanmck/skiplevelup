@@ -12,10 +12,11 @@ export interface BackupData {
   reviews: unknown[];
   themeCoverage: unknown[];
   talentDiscussions?: unknown[];
+  promoRubricAssessments?: unknown[];
 }
 
 export async function exportBackup(): Promise<BackupData> {
-  const [people, notes, moods, followUps, wins, rewards, reviews, themeCoverage, talentDiscussions] =
+  const [people, notes, moods, followUps, wins, rewards, reviews, themeCoverage, talentDiscussions, promoRubricAssessments] =
     await Promise.all([
       db.people.toArray(),
       db.notes.toArray(),
@@ -26,6 +27,7 @@ export async function exportBackup(): Promise<BackupData> {
       db.reviews.toArray(),
       db.themeCoverage.toArray(),
       db.talentDiscussions.toArray(),
+      db.promoRubricAssessments.toArray(),
     ]);
 
   return {
@@ -40,6 +42,7 @@ export async function exportBackup(): Promise<BackupData> {
     reviews,
     themeCoverage,
     talentDiscussions,
+    promoRubricAssessments,
   };
 }
 
@@ -64,7 +67,7 @@ export async function restoreBackup(file: File): Promise<number> {
 
   await db.transaction(
     'rw',
-    [db.people, db.notes, db.moods, db.followUps, db.wins, db.rewards, db.reviews, db.themeCoverage, db.talentDiscussions],
+    [db.people, db.notes, db.moods, db.followUps, db.wins, db.rewards, db.reviews, db.themeCoverage, db.talentDiscussions, db.promoRubricAssessments],
     async () => {
       await Promise.all([
         db.people.clear(),
@@ -76,6 +79,7 @@ export async function restoreBackup(file: File): Promise<number> {
         db.reviews.clear(),
         db.themeCoverage.clear(),
         db.talentDiscussions.clear(),
+        db.promoRubricAssessments.clear(),
       ]);
 
       const parseDates = (arr: any[], dateFields: string[]) =>
@@ -102,6 +106,7 @@ export async function restoreBackup(file: File): Promise<number> {
         db.reviews.bulkAdd(parseDates(data.reviews, ['date'])),
         db.themeCoverage.bulkAdd(parseDates(data.themeCoverage, ['date'])),
         db.talentDiscussions.bulkAdd(parseDates(data.talentDiscussions ?? [], ['date'])),
+        db.promoRubricAssessments.bulkAdd(parseDates(data.promoRubricAssessments ?? [], ['updatedAt'])),
       ]);
     }
   );

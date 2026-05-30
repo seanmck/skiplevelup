@@ -155,6 +155,24 @@ export interface Tag {
   value: string;
 }
 
+export type RubricRating = 'solid' | 'exceeding';
+
+export interface PromoRubricAssessment {
+  id?: number;
+  personId: number;
+  cycle: string;
+  strategic?: RubricRating;
+  customer?: RubricRating;
+  outcomes?: RubricRating;
+  agency?: RubricRating;
+  strategicText?: string;
+  customerText?: string;
+  outcomesText?: string;
+  agencyText?: string;
+  note?: string;
+  updatedAt: Date;
+}
+
 export interface TalentDiscussion {
   id?: number;
   personId: number;
