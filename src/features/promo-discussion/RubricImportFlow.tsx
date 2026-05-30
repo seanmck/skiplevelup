@@ -6,8 +6,16 @@ import { upsertPromoRubricAssessment } from '../../db/hooks/usePromoRubricAssess
 import { RUBRIC_CATEGORIES } from './rubricCategories';
 import { formatFyLabel } from '../promos/promoTimeline';
 import type { Person } from '../../types';
+import type { RubricCategoryId } from './rubricCategories';
 
 const PROMO_MONTHS = [2, 5, 8, 11];
+
+const TEXT_FIELD_MAP: Record<RubricCategoryId, 'strategicText' | 'customerText' | 'outcomesText' | 'agencyText'> = {
+  strategic: 'strategicText',
+  customer: 'customerText',
+  outcomes: 'outcomesText',
+  agency: 'agencyText',
+};
 
 function getPromoQuarters(): { label: string; value: string }[] {
   const now = new Date();
@@ -36,6 +44,10 @@ interface MatchedRubricRow {
 }
 
 type Step = 'paste' | 'preview' | 'done';
+
+function truncate(text: string, max: number): string {
+  return text.length > max ? text.slice(0, max) + '…' : text;
+}
 
 export function RubricImportFlow({ inline }: { inline?: boolean }) {
   const quarters = useMemo(() => getPromoQuarters(), []);
@@ -97,8 +109,19 @@ export function RubricImportFlow({ inline }: { inline?: boolean }) {
 
     for (const { row, person } of importable) {
       const personId = person!.id!;
-      if (Object.keys(row.ratings).length > 0) {
-        await upsertPromoRubricAssessment(personId, quarter, row.ratings);
+      const hasContent = Object.keys(row.descriptions).length > 0 || Object.keys(row.ratings).length > 0;
+      if (hasContent) {
+        const patch: Record<string, string | undefined> = {};
+        // Store text descriptions
+        for (const [catId, text] of Object.entries(row.descriptions)) {
+          const textField = TEXT_FIELD_MAP[catId as RubricCategoryId];
+          if (textField) patch[textField] = text;
+        }
+        // Store any explicit ratings (S/E cells)
+        for (const [catId, rating] of Object.entries(row.ratings)) {
+          patch[catId] = rating;
+        }
+        await upsertPromoRubricAssessment(personId, quarter, patch);
         imported++;
       }
     }
@@ -109,8 +132,13 @@ export function RubricImportFlow({ inline }: { inline?: boolean }) {
   }
 
   const matchedCount = matched.filter((r) => r.person !== null).length;
-  const ratingLabel = (v: string | undefined) =>
-    v === 'exceeding' ? 'E' : v === 'solid' ? 'S' : '—';
+
+  /** Count how many categories have data (text or rating) for a row. */
+  function catCount(row: MappedRubricRow): number {
+    return RUBRIC_CATEGORIES.filter(
+      (cat) => row.descriptions[cat.id] || row.ratings[cat.id],
+    ).length;
+  }
 
   return (
     <div>
@@ -123,10 +151,11 @@ export function RubricImportFlow({ inline }: { inline?: boolean }) {
       {step === 'paste' && (
         <div>
           <p className="mb-4 text-sm text-warm-gray">
-            Import rubric ratings by pasting from your spreadsheet. Expected columns:
+            Import rubric input from managers by pasting from your spreadsheet. Expected columns:
             Employee, Strategic Thinking…, Customer Understanding…,
             Landing Over Launching…, Agency and Influence.
-            Cell values should be <strong>Solid</strong> or <strong>Exceeding</strong> (or S/E).
+            Cells can contain freeform descriptions of how the person demonstrates each behavior,
+            or simply <strong>Solid</strong>/<strong>Exceeding</strong>.
           </p>
 
           <div className="mb-5 max-w-xs">
@@ -184,61 +213,60 @@ export function RubricImportFlow({ inline }: { inline?: boolean }) {
             )}
           </p>
 
-          <div className="mb-5 max-h-96 overflow-auto rounded border border-border">
-            <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-cream-card">
-                <tr className="text-left text-[11px] uppercase tracking-[0.5px] text-warm-gray">
-                  <th className="px-3 py-2 w-6"></th>
-                  <th className="px-3 py-2">Employee</th>
-                  {RUBRIC_CATEGORIES.map((cat) => (
-                    <th key={cat.id} className="px-3 py-2 text-center">{cat.short}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {matched
-                  .filter((r) => r.person !== null)
-                  .map((r, i) => (
-                    <tr key={i} className="border-t border-border/60">
-                      <td className="px-3 py-2 text-sage">&#10003;</td>
-                      <td className="px-3 py-2 font-medium text-walnut">{r.row.employeeName}</td>
-                      {RUBRIC_CATEGORIES.map((cat) => (
-                        <td key={cat.id} className="px-3 py-2 text-center">
-                          <span className={`font-mono text-xs font-medium ${
-                            r.row.ratings[cat.id] === 'exceeding'
-                              ? 'text-sage'
-                              : r.row.ratings[cat.id] === 'solid'
-                                ? 'text-walnut'
-                                : 'text-warm-gray/40'
-                          }`}>
-                            {ratingLabel(r.row.ratings[cat.id])}
-                          </span>
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                {matched
-                  .filter((r) => r.person === null)
-                  .map((r, i) => (
-                    <tr key={`u-${i}`} className="border-t border-border/60 bg-terracotta/5">
-                      <td className="px-3 py-2 text-terracotta">&#10007;</td>
-                      <td className="px-3 py-2 text-warm-gray">
-                        {r.row.employeeName}
-                        <span className="ml-2 text-[10px] text-terracotta">
-                          {r.ambiguous ? 'Ambiguous match' : 'Not found'}
+          <div className="mb-5 max-h-[500px] overflow-auto rounded border border-border">
+            {/* Matched rows */}
+            {matched
+              .filter((r) => r.person !== null)
+              .map((r, i) => (
+                <div key={i} className="border-b border-border/60 px-4 py-3">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-sage">&#10003;</span>
+                    <span className="font-medium text-sm text-walnut">{r.row.employeeName}</span>
+                    <span className="text-[10px] text-warm-gray cs-mono">
+                      {catCount(r.row)} of {RUBRIC_CATEGORIES.length} categories
+                    </span>
+                  </div>
+                  {RUBRIC_CATEGORIES.map((cat) => {
+                    const desc = r.row.descriptions[cat.id];
+                    const rating = r.row.ratings[cat.id];
+                    if (!desc && !rating) return null;
+                    return (
+                      <div key={cat.id} className="ml-6 mt-1.5">
+                        <span className="cs-mono text-[10px] text-warm-gray uppercase tracking-wider">
+                          {cat.short}
                         </span>
-                      </td>
-                      {RUBRIC_CATEGORIES.map((cat) => (
-                        <td key={cat.id} className="px-3 py-2 text-center">
-                          <span className="font-mono text-xs text-warm-gray/40">
-                            {ratingLabel(r.row.ratings[cat.id])}
+                        {rating && (
+                          <span className={`ml-2 cs-mono text-[10px] font-semibold ${
+                            rating === 'exceeding' ? 'text-sage' : 'text-walnut'
+                          }`}>
+                            {rating === 'exceeding' ? 'Exceeding' : 'Solid'}
                           </span>
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
+                        )}
+                        {desc && (
+                          <p className="text-xs text-walnut/80 mt-0.5 leading-relaxed">
+                            {truncate(desc, 150)}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+
+            {/* Unmatched rows */}
+            {matched
+              .filter((r) => r.person === null)
+              .map((r, i) => (
+                <div key={`u-${i}`} className="border-b border-border/60 px-4 py-3 bg-terracotta/5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-terracotta">&#10007;</span>
+                    <span className="text-sm text-warm-gray">{r.row.employeeName}</span>
+                    <span className="text-[10px] text-terracotta">
+                      {r.ambiguous ? 'Ambiguous match' : 'Not found'}
+                    </span>
+                  </div>
+                </div>
+              ))}
           </div>
 
           <div className="flex gap-3">

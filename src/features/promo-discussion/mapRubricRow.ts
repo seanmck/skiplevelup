@@ -7,6 +7,8 @@ export interface RawRow {
 
 export interface MappedRubricRow {
   employeeName: string;
+  descriptions: Partial<Record<RubricCategoryId, string>>;
+  /** If a cell is clearly just "Solid"/"Exceeding"/"S"/"E", capture the rating too. */
   ratings: Partial<Record<RubricCategoryId, RubricRating>>;
 }
 
@@ -53,12 +55,21 @@ export function mapRubricRow(row: RawRow): MappedRubricRow | null {
   const employeeName = findValue(normalized, ['employee', 'name']);
   if (!employeeName) return null;
 
+  const descriptions: Partial<Record<RubricCategoryId, string>> = {};
   const ratings: Partial<Record<RubricCategoryId, RubricRating>> = {};
   for (const [catId, patterns] of Object.entries(COLUMN_PATTERNS) as [RubricCategoryId, string[]][]) {
     const raw = findValue(normalized, patterns);
+    if (!raw) continue;
+
+    // If the cell is just a short rating keyword, capture it as a rating
     const rating = parseRating(raw);
-    if (rating) ratings[catId] = rating;
+    if (rating) {
+      ratings[catId] = rating;
+    } else {
+      // Freeform text description from the manager
+      descriptions[catId] = raw;
+    }
   }
 
-  return { employeeName, ratings };
+  return { employeeName, descriptions, ratings };
 }

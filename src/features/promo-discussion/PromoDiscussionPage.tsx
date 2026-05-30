@@ -14,6 +14,13 @@ import {
 } from './rubricCategories';
 import type { Person, RubricRating, PromoRubricAssessment } from '../../types';
 
+const TEXT_FIELD_FOR: Record<RubricCategoryId, keyof PromoRubricAssessment> = {
+  strategic: 'strategicText',
+  customer: 'customerText',
+  outcomes: 'outcomesText',
+  agency: 'agencyText',
+};
+
 /* ── Helpers ── */
 
 const PROMO_MONTHS = [2, 5, 8, 11]; // Mar, Jun, Sep, Dec (0-indexed)
@@ -75,10 +82,11 @@ function RubricPips({
     <div className="flex items-center" style={{ gap: '3px' }}>
       {RUBRIC_CATEGORIES.map((cat) => {
         const v = assessment?.[cat.id];
+        const hasText = !!(assessment?.[TEXT_FIELD_FOR[cat.id]]);
         return (
           <div
             key={cat.id}
-            title={`${cat.short}: ${v || 'unrated'}`}
+            title={`${cat.short}: ${v || (hasText ? 'has input' : 'unrated')}`}
             style={{
               width: `${size}px`,
               height: `${size}px`,
@@ -88,8 +96,10 @@ function RubricPips({
                   ? 'var(--color-moss)'
                   : v === 'solid'
                     ? 'var(--color-ink)'
-                    : 'var(--color-rule)',
-              opacity: v ? 1 : 0.5,
+                    : hasText
+                      ? 'var(--color-cedar)'
+                      : 'var(--color-rule)',
+              opacity: v || hasText ? 1 : 0.5,
             }}
           />
         );
@@ -164,11 +174,13 @@ function SidebarCandidate({
 function RubricRow({
   category,
   value,
+  managerText,
   onRate,
   isLast,
 }: {
   category: (typeof RUBRIC_CATEGORIES)[number];
   value: RubricRating | undefined;
+  managerText: string | undefined;
   onRate: (catId: RubricCategoryId, val: RubricRating | undefined) => void;
   isLast: boolean;
 }) {
@@ -204,7 +216,20 @@ function RubricRow({
               {category.name}
             </span>
           </button>
-          {!expanded && value && (
+          {!expanded && managerText && (
+            <div
+              className="text-[12px]"
+              style={{
+                marginLeft: '19px',
+                marginTop: '3px',
+                color: 'var(--color-ink-2)',
+                lineHeight: 1.4,
+              }}
+            >
+              {managerText.length > 80 ? managerText.slice(0, 80) + '…' : managerText}
+            </div>
+          )}
+          {!expanded && !managerText && value && (
             <div
               className="text-[12px]"
               style={{
@@ -270,66 +295,93 @@ function RubricRow({
         </div>
       </div>
 
-      {/* Expanded definitions */}
+      {/* Expanded content */}
       {expanded && (
-        <div
-          className="grid"
-          style={{
-            padding: '0 18px 16px 37px',
-            gridTemplateColumns: '1fr 1fr',
-            gap: '12px',
-          }}
-        >
-          {([
-            { key: 'solid' as const, label: 'Solid at level', desc: category.solid },
-            { key: 'exceeding' as const, label: 'Exceeding at level', desc: category.exceeding },
-          ]).map((def) => {
-            const isActive = value === def.key;
-            const isExc = def.key === 'exceeding';
-            return (
+        <div style={{ padding: '0 18px 16px 37px' }}>
+          {/* Manager's input (imported text) */}
+          {managerText && (
+            <div
+              style={{
+                marginBottom: '12px',
+                padding: '10px 14px',
+                background: 'rgba(63,93,74,0.04)',
+                border: '1px solid var(--color-rule-2)',
+                borderLeft: '3px solid var(--color-moss)',
+                borderRadius: '3px',
+              }}
+            >
               <div
-                key={def.key}
-                onClick={() => onRate(category.id, isActive ? undefined : def.key)}
-                className="cursor-pointer"
+                className="cs-mono text-[10px] font-semibold uppercase"
                 style={{
-                  padding: '12px 14px',
-                  background: isActive
-                    ? isExc
-                      ? 'rgba(63,93,74,0.08)'
-                      : 'rgba(31,42,36,0.05)'
-                    : 'var(--color-paper-2)',
-                  border: `1px solid ${isActive ? (isExc ? 'var(--color-moss)' : 'var(--color-ink)') : 'var(--color-rule-2)'}`,
-                  borderTop: `3px solid ${isActive ? (isExc ? 'var(--color-moss)' : 'var(--color-ink)') : 'var(--color-rule-2)'}`,
-                  borderRadius: '3px',
-                  transition: 'border-color 0.15s, background 0.15s',
+                  letterSpacing: '0.14em',
+                  marginBottom: '5px',
+                  color: 'var(--color-moss)',
                 }}
               >
-                <div
-                  className="cs-mono text-[10px] font-semibold uppercase"
-                  style={{
-                    letterSpacing: '0.14em',
-                    marginBottom: '6px',
-                    color: isActive
-                      ? isExc
-                        ? 'var(--color-moss)'
-                        : 'var(--color-ink)'
-                      : 'var(--color-ink-2)',
-                  }}
-                >
-                  {def.label}
-                </div>
-                <p
-                  className="text-[12.5px] m-0"
-                  style={{
-                    lineHeight: 1.5,
-                    color: isActive ? 'var(--color-ink)' : 'var(--color-ink-2)',
-                  }}
-                >
-                  {def.desc}
-                </p>
+                Manager's Input
               </div>
-            );
-          })}
+              <p
+                className="text-[12.5px] m-0"
+                style={{ lineHeight: 1.55, color: 'var(--color-ink)' }}
+              >
+                {managerText}
+              </p>
+            </div>
+          )}
+
+          {/* S/E level definitions */}
+          <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            {([
+              { key: 'solid' as const, label: 'Solid at level', desc: category.solid },
+              { key: 'exceeding' as const, label: 'Exceeding at level', desc: category.exceeding },
+            ]).map((def) => {
+              const isActive = value === def.key;
+              const isExc = def.key === 'exceeding';
+              return (
+                <div
+                  key={def.key}
+                  onClick={() => onRate(category.id, isActive ? undefined : def.key)}
+                  className="cursor-pointer"
+                  style={{
+                    padding: '12px 14px',
+                    background: isActive
+                      ? isExc
+                        ? 'rgba(63,93,74,0.08)'
+                        : 'rgba(31,42,36,0.05)'
+                      : 'var(--color-paper-2)',
+                    border: `1px solid ${isActive ? (isExc ? 'var(--color-moss)' : 'var(--color-ink)') : 'var(--color-rule-2)'}`,
+                    borderTop: `3px solid ${isActive ? (isExc ? 'var(--color-moss)' : 'var(--color-ink)') : 'var(--color-rule-2)'}`,
+                    borderRadius: '3px',
+                    transition: 'border-color 0.15s, background 0.15s',
+                  }}
+                >
+                  <div
+                    className="cs-mono text-[10px] font-semibold uppercase"
+                    style={{
+                      letterSpacing: '0.14em',
+                      marginBottom: '6px',
+                      color: isActive
+                        ? isExc
+                          ? 'var(--color-moss)'
+                          : 'var(--color-ink)'
+                        : 'var(--color-ink-2)',
+                    }}
+                  >
+                    {def.label}
+                  </div>
+                  <p
+                    className="text-[12.5px] m-0"
+                    style={{
+                      lineHeight: 1.5,
+                      color: isActive ? 'var(--color-ink)' : 'var(--color-ink-2)',
+                    }}
+                  >
+                    {def.desc}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
@@ -771,6 +823,7 @@ export function PromoDiscussionPanel() {
                     key={cat.id}
                     category={cat}
                     value={currentAssessment?.[cat.id]}
+                    managerText={currentAssessment?.[TEXT_FIELD_FOR[cat.id]] as string | undefined}
                     onRate={setRating}
                     isLast={ci === RUBRIC_CATEGORIES.length - 1}
                   />

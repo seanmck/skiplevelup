@@ -165,6 +165,10 @@ export interface PromoRubricAssessment {
   customer?: RubricRating;
   outcomes?: RubricRating;
   agency?: RubricRating;
+  strategicText?: string;
+  customerText?: string;
+  outcomesText?: string;
+  agencyText?: string;
   note?: string;
   updatedAt: Date;
 }

@@ -29,6 +29,7 @@ export function usePromoRubricAssessments(
 }
 
 type RubricCategoryId = 'strategic' | 'customer' | 'outcomes' | 'agency';
+type RubricTextId = 'strategicText' | 'customerText' | 'outcomesText' | 'agencyText';
 
 /**
  * Upsert a rubric assessment for the given person+cycle. Merges the patch
@@ -37,7 +38,9 @@ type RubricCategoryId = 'strategic' | 'customer' | 'outcomes' | 'agency';
 export async function upsertPromoRubricAssessment(
   personId: number,
   cycle: string,
-  patch: Partial<Record<RubricCategoryId, RubricRating | undefined>> & { note?: string },
+  patch: Partial<Record<RubricCategoryId, RubricRating | undefined>> &
+    Partial<Record<RubricTextId, string>> &
+    { note?: string },
 ): Promise<void> {
   const existing = await db.promoRubricAssessments
     .where('[personId+cycle]')
