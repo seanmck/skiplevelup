@@ -604,9 +604,93 @@ function RubricBlock({
     <div style={{ borderBottom: '1px solid var(--color-rule-2)', padding: '16px 0' }}>
       {/* Category header + S/E toggle */}
       <div className="flex items-center justify-between gap-2.5" style={{ marginBottom: '8px' }}>
-        <span className="text-[14px] font-medium" style={{ color: 'var(--color-ink)' }}>
-          {cat.name}
-        </span>
+        <div className="flex items-center gap-1.5 relative">
+          <span className="text-[14px] font-medium" style={{ color: 'var(--color-ink)' }}>
+            {cat.name}
+          </span>
+          <button
+            onClick={() => setShowDef(!showDef)}
+            className="cs-mono flex items-center justify-center shrink-0"
+            title="Show rubric definition"
+            style={{
+              width: '18px',
+              height: '18px',
+              borderRadius: '9px',
+              border: '1px solid var(--color-rule)',
+              background: showDef ? 'var(--color-ink)' : 'transparent',
+              color: showDef ? 'var(--color-paper)' : 'var(--color-ink-2)',
+              fontSize: '10px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              lineHeight: 1,
+              padding: 0,
+              transition: 'all 0.15s',
+            }}
+          >
+            i
+          </button>
+
+          {/* Definition popover */}
+          {showDef && (
+            <>
+              <div
+                onClick={() => setShowDef(false)}
+                style={{ position: 'fixed', inset: 0, zIndex: 60 }}
+              />
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '100%',
+                  left: 0,
+                  marginTop: '6px',
+                  width: 'min(460px, calc(100vw - 80px))',
+                  padding: '14px 16px',
+                  background: 'var(--color-paper)',
+                  border: '1px solid var(--color-rule)',
+                  borderRadius: '4px',
+                  boxShadow: '0 8px 24px rgba(31,42,36,0.12)',
+                  zIndex: 61,
+                }}
+              >
+                <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+                  {([
+                    { key: 'solid' as const, label: 'Solid at level', desc: cat.solid },
+                    { key: 'exceeding' as const, label: 'Exceeding at level', desc: cat.exceeding },
+                  ]).map((def) => (
+                    <div key={def.key}>
+                      <div
+                        className="cs-mono"
+                        style={{
+                          fontSize: '9px',
+                          fontWeight: 600,
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.12em',
+                          marginBottom: '4px',
+                          color:
+                            value === def.key
+                              ? def.key === 'exceeding' ? 'var(--color-moss)' : 'var(--color-ink)'
+                              : 'var(--color-ink-2)',
+                        }}
+                      >
+                        {def.label}
+                      </div>
+                      <p
+                        className="m-0"
+                        style={{
+                          fontSize: '11.5px',
+                          lineHeight: 1.45,
+                          color: value === def.key ? 'var(--color-ink)' : 'var(--color-ink-2)',
+                        }}
+                      >
+                        {def.desc}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
         <div
           className="flex overflow-hidden shrink-0"
           style={{ border: '1px solid var(--color-rule)', borderRadius: '3px' }}
@@ -684,76 +768,6 @@ function RubricBlock({
           </p>
         )}
       </div>
-
-      {/* Definition toggle */}
-      <button
-        onClick={() => setShowDef(!showDef)}
-        className="cs-mono"
-        style={{
-          background: 'none',
-          border: 'none',
-          cursor: 'pointer',
-          padding: 0,
-          marginTop: '8px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '5px',
-          fontSize: '10px',
-          color: 'var(--color-ink-2)',
-          letterSpacing: '0.08em',
-        }}
-      >
-        {showDef ? '▾' : '▸'} Rubric definition
-      </button>
-
-      {showDef && (
-        <div
-          className="grid"
-          style={{
-            marginTop: '8px',
-            padding: '10px 14px',
-            background: 'rgba(31,42,36,0.02)',
-            border: '1px solid var(--color-rule-2)',
-            borderRadius: '3px',
-            gridTemplateColumns: '1fr 1fr',
-            gap: '12px',
-          }}
-        >
-          {([
-            { key: 'solid' as const, label: 'Solid at level', desc: cat.solid },
-            { key: 'exceeding' as const, label: 'Exceeding at level', desc: cat.exceeding },
-          ]).map((def) => (
-            <div key={def.key}>
-              <div
-                className="cs-mono"
-                style={{
-                  fontSize: '9px',
-                  fontWeight: 600,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.12em',
-                  marginBottom: '4px',
-                  color:
-                    value === def.key
-                      ? def.key === 'exceeding' ? 'var(--color-moss)' : 'var(--color-ink)'
-                      : 'var(--color-ink-2)',
-                }}
-              >
-                {def.label}
-              </div>
-              <p
-                className="m-0"
-                style={{
-                  fontSize: '11.5px',
-                  lineHeight: 1.45,
-                  color: value === def.key ? 'var(--color-ink)' : 'var(--color-ink-2)',
-                }}
-              >
-                {def.desc}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
