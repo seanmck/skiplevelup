@@ -1,5 +1,5 @@
 import type { RubricRating } from '../../types';
-import type { RubricCategoryId } from './rubricCategories';
+import type { RubricCategoryId } from '../../shared/rubricCategories';
 
 export interface RawRow {
   [key: string]: string;

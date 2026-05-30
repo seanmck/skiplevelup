@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useActivePeople } from '../../db/hooks/usePeople';
 import { updatePerson } from '../../db/hooks/usePeople';
-import { PromoDiscussionPanel } from '../promo-discussion/PromoDiscussionPage';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { Avatar } from '../../shared/Avatar';
@@ -697,7 +696,7 @@ function LevelDistribution({
   );
 }
 
-type PromoTab = 'projected' | 'completed' | 'levels' | 'review' | 'discussion';
+type PromoTab = 'projected' | 'completed' | 'levels' | 'review';
 
 export function PromosPage() {
   const [tab, setTab] = useState<PromoTab>('projected');
@@ -760,16 +759,6 @@ export function PromosPage() {
           >
             Review
           </button>
-          <button
-            onClick={() => setTab('discussion')}
-            className={`pb-2.5 text-sm font-medium transition-colors ${
-              tab === 'discussion'
-                ? 'border-b-2 border-walnut text-walnut'
-                : 'text-warm-gray hover:text-walnut'
-            }`}
-          >
-            Discussion
-          </button>
         </nav>
       </div>
 
@@ -777,7 +766,6 @@ export function PromosPage() {
       {tab === 'completed' && <CompletedTimeline rewards={rewards} people={people} />}
       {tab === 'levels' && <LevelsTab rewards={rewards} people={people} />}
       {tab === 'review' && <ReviewTab people={people} rewards={rewards} />}
-      {tab === 'discussion' && <PromoDiscussionPanel />}
     </div>
   );
 }

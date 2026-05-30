@@ -11,7 +11,7 @@ import {
   RUBRIC_CATEGORIES,
   CATEGORY_IDS,
   type RubricCategoryId,
-} from './rubricCategories';
+} from '../../shared/rubricCategories';
 import type { Person, RubricRating, PromoRubricAssessment } from '../../types';
 
 const TEXT_FIELD_FOR: Record<RubricCategoryId, keyof PromoRubricAssessment> = {

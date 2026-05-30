@@ -3,10 +3,10 @@ import { parseTsv } from '../talent-discussion/parseTsv';
 import { mapRubricRow, type MappedRubricRow } from './mapRubricRow';
 import { db } from '../../db/database';
 import { upsertPromoRubricAssessment } from '../../db/hooks/usePromoRubricAssessments';
-import { RUBRIC_CATEGORIES } from './rubricCategories';
+import { RUBRIC_CATEGORIES } from '../../shared/rubricCategories';
 import { formatFyLabel } from '../promos/promoTimeline';
 import type { Person } from '../../types';
-import type { RubricCategoryId } from './rubricCategories';
+import type { RubricCategoryId } from '../../shared/rubricCategories';
 
 const PROMO_MONTHS = [2, 5, 8, 11];
 
