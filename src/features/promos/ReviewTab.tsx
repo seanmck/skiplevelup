@@ -866,7 +866,7 @@ function RubricDrawer({
           top: 0,
           right: 0,
           bottom: 0,
-          width: 'min(520px, calc(100vw - 210px))',
+          width: 'max(520px, 50vw)',
           background: 'var(--color-paper)',
           borderLeft: '1px solid var(--color-rule)',
           boxShadow: '-10px 0 30px rgba(31,42,36,0.08)',
