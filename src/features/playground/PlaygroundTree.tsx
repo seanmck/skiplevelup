@@ -332,6 +332,18 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
           for (const [id, sp] of d.startPositions) next.set(id, { x: sp.x + dx, y: sp.y + dy });
           return next;
         });
+
+        // Detect card under cursor for drop-to-reparent (look through dragged subtree)
+        const excludeIds = new Set([d.nodeId, ...d.descendantIds]);
+        const elements = document.elementsFromPoint(e.clientX, e.clientY);
+        let targetId: number | null = null;
+        for (const el of elements) {
+          const cardEl = el.closest('[data-node-id]');
+          if (!cardEl) continue;
+          const nid = Number(cardEl.getAttribute('data-node-id'));
+          if (!excludeIds.has(nid)) { targetId = nid; break; }
+        }
+        setDropTargetId(targetId);
       } else {
         const el = document.elementFromPoint(e.clientX, e.clientY);
         const rootDrop = el?.closest('[data-root-drop-zone]');
@@ -355,6 +367,13 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
       if (!d.hasMoved) {
         const node = allNodesRef.current.find(n => n.id === d.nodeId);
         if (node) onSelectRef.current(node);
+      } else if (d.mode === 'move') {
+        // Dropped on another card → reparent
+        const tid = dropTargetIdRef.current;
+        if (tid !== null && tid > 0) {
+          await reparentNode(d.nodeId, tid);
+          pendingOrganize.current = true;
+        }
       } else if (d.mode === 'reparent') {
         const tid = dropTargetIdRef.current;
         if (tid !== null) {
