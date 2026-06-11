@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useLayoutEffect } from 'react';
+import { useState, useCallback, useRef, useLayoutEffect, useEffect } from 'react';
 import type { PlaygroundNode } from '../../types';
 import { Avatar } from '../../shared/Avatar';
 import {
@@ -6,6 +6,7 @@ import {
   reparentNode,
   isDescendantOf,
 } from './usePlaygroundData';
+import { useCanvasTransform } from './useCanvasTransform';
 
 interface Props {
   roots: PlaygroundTreeNode[];
@@ -38,6 +39,17 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
   const [lines, setLines] = useState<ConnectorLine[]>([]);
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
 
+  const {
+    transform,
+    viewportRef,
+    handleViewportMouseDown,
+    handleDragStartCapture,
+    zoomIn,
+    zoomOut,
+    resetTransform,
+    fitToView,
+  } = useCanvasTransform();
+
   const toggleCollapse = useCallback((id: number) => {
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -47,15 +59,14 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
     });
   }, []);
 
-  // Recompute connector lines after layout
+  // Recompute connector lines after layout (accounting for CSS scale transform)
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    // Capture for use inside rAF closure (TS can't narrow across callbacks)
     const el = container;
+    const scale = transform.scale;
 
-    // Use requestAnimationFrame to ensure the DOM has fully laid out
     const raf = requestAnimationFrame(() => {
       const rect = el.getBoundingClientRect();
       setContainerSize({ width: el.scrollWidth, height: el.scrollHeight });
@@ -68,15 +79,16 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
           const parentEl = cardRefs.current.get(tn.node.id!);
           if (!parentEl) continue;
           const pRect = parentEl.getBoundingClientRect();
-          const px = pRect.left + pRect.width / 2 - rect.left + el.scrollLeft;
-          const py = pRect.top + pRect.height - rect.top + el.scrollTop;
+          // Divide screen-space deltas by scale to get local coordinates
+          const px = (pRect.left + pRect.width / 2 - rect.left) / scale + el.scrollLeft;
+          const py = (pRect.top + pRect.height - rect.top) / scale + el.scrollTop;
 
           for (const child of tn.children) {
             const childEl = cardRefs.current.get(child.node.id!);
             if (!childEl) continue;
             const cRect = childEl.getBoundingClientRect();
-            const cx = cRect.left + cRect.width / 2 - rect.left + el.scrollLeft;
-            const cy = cRect.top - rect.top + el.scrollTop;
+            const cx = (cRect.left + cRect.width / 2 - rect.left) / scale + el.scrollLeft;
+            const cy = (cRect.top - rect.top) / scale + el.scrollTop;
 
             const midY = py + (cy - py) / 2;
             newLines.push({ x1: px, y1: py, x2: px, y2: midY });
@@ -93,7 +105,26 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
     });
 
     return () => cancelAnimationFrame(raf);
-  }, [roots, allNodes, collapsed]);
+  }, [roots, allNodes, collapsed, transform.scale]);
+
+  // Auto fit-to-view on initial load
+  const hasInitialFit = useRef(false);
+  useEffect(() => {
+    if (hasInitialFit.current || roots.length === 0) return;
+    const raf = requestAnimationFrame(() => {
+      const el = containerRef.current;
+      if (el && el.scrollWidth > 0 && el.scrollHeight > 0) {
+        fitToView(el.scrollWidth, el.scrollHeight);
+        hasInitialFit.current = true;
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [roots, fitToView]);
+
+  const handleFitToView = useCallback(() => {
+    const el = containerRef.current;
+    if (el) fitToView(el.scrollWidth, el.scrollHeight);
+  }, [fitToView]);
 
   const setCardRef = useCallback((id: number, el: HTMLDivElement | null) => {
     if (el) cardRefs.current.set(id, el);
@@ -148,106 +179,182 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
 
   if (roots.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-border p-16 text-center italic text-warm-gray">
-        No people in this scenario. Add someone to get started.
+      <div
+        ref={viewportRef}
+        className="relative rounded border border-dashed border-rule"
+        style={{ height: 'calc(100vh - 260px)', minHeight: '400px', overflow: 'hidden' }}
+      >
+        <div className="flex h-full items-center justify-center italic text-warm-gray">
+          No people in this scenario. Add someone to get started.
+        </div>
       </div>
     );
   }
 
   return (
     <div
-      ref={containerRef}
-      className="relative pb-8"
-      style={{ minHeight: '200px' }}
+      ref={viewportRef}
+      className="relative rounded border border-rule"
+      style={{
+        height: 'calc(100vh - 260px)',
+        minHeight: '400px',
+        overflow: 'hidden',
+        background: 'var(--color-cream)',
+      }}
+      onMouseDown={handleViewportMouseDown}
+      onDragStartCapture={handleDragStartCapture}
     >
-      {/* SVG connector lines */}
-      <svg
-        className="pointer-events-none absolute top-0 left-0"
-        width={containerSize.width || '100%'}
-        height={containerSize.height || '100%'}
-        style={{ zIndex: 0 }}
+      {/* Canvas transform wrapper */}
+      <div
+        style={{
+          transform: `translate(${transform.panX}px, ${transform.panY}px) scale(${transform.scale})`,
+          transformOrigin: '0 0',
+          willChange: 'transform',
+        }}
       >
-        {lines.map((line, i) => (
-          <line
-            key={i}
-            x1={line.x1} y1={line.y1}
-            x2={line.x2} y2={line.y2}
-            stroke="var(--color-rule)"
-            strokeWidth="1.5"
-          />
-        ))}
-      </svg>
+        <div
+          ref={containerRef}
+          className="relative pb-8"
+          style={{ minHeight: '200px' }}
+        >
+          {/* SVG connector lines */}
+          <svg
+            className="pointer-events-none absolute top-0 left-0"
+            width={containerSize.width || '100%'}
+            height={containerSize.height || '100%'}
+            style={{ zIndex: 0 }}
+          >
+            {lines.map((line, i) => (
+              <line
+                key={i}
+                x1={line.x1} y1={line.y1}
+                x2={line.x2} y2={line.y2}
+                stroke="var(--color-rule)"
+                strokeWidth="1.5"
+              />
+            ))}
+          </svg>
 
-      {/* Top-level managers in a horizontal row */}
-      <div className="relative flex items-start justify-center gap-8 flex-wrap" style={{ zIndex: 1 }}>
-        {roots.map((root) => (
-          <div key={root.node.id} className="flex flex-col items-center">
-            <OrgCard
-              node={root.node}
-              photoMap={photoMap}
-              isDragging={draggedId === root.node.id}
-              isDropTarget={dropTargetId === root.node.id}
-              isSelected={selectedNodeId === root.node.id}
-              hasChildren={root.children.length > 0}
-              isCollapsed={collapsed.has(root.node.id!)}
-              descendantCount={countDescendants(root)}
-              onToggleCollapse={toggleCollapse}
-              onDragStart={handleDragStart}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-              onDragEnd={handleDragEnd}
-              onSelectNode={onSelectNode}
-              setCardRef={setCardRef}
-            />
+          {/* Top-level managers in a horizontal row */}
+          <div className="relative flex items-start justify-center gap-8 flex-wrap" style={{ zIndex: 1 }}>
+            {roots.map((root) => (
+              <div key={root.node.id} className="flex flex-col items-center">
+                <OrgCard
+                  node={root.node}
+                  photoMap={photoMap}
+                  isDragging={draggedId === root.node.id}
+                  isDropTarget={dropTargetId === root.node.id}
+                  isSelected={selectedNodeId === root.node.id}
+                  hasChildren={root.children.length > 0}
+                  isCollapsed={collapsed.has(root.node.id!)}
+                  descendantCount={countDescendants(root)}
+                  onToggleCollapse={toggleCollapse}
+                  onDragStart={handleDragStart}
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  onDragEnd={handleDragEnd}
+                  onSelectNode={onSelectNode}
+                  setCardRef={setCardRef}
+                />
 
-            {/* Collapsible subtree */}
-            {root.children.length > 0 && !collapsed.has(root.node.id!) && (
-              <div className="flex items-start justify-center gap-4 mt-8">
-                {root.children.map((child) => (
-                  <OrgSubtree
-                    key={child.node.id}
-                    treeNode={child}
-                    allNodes={allNodes}
-                    photoMap={photoMap}
-                    draggedId={draggedId}
-                    dropTargetId={dropTargetId}
-                    selectedNodeId={selectedNodeId}
-                    collapsed={collapsed}
-                    onToggleCollapse={toggleCollapse}
-                    onDragStart={handleDragStart}
-                    onDragOver={handleDragOver}
-                    onDragLeave={handleDragLeave}
-                    onDrop={handleDrop}
-                    onDragEnd={handleDragEnd}
-                    onSelectNode={onSelectNode}
-                    setCardRef={setCardRef}
-                  />
-                ))}
+                {/* Collapsible subtree */}
+                {root.children.length > 0 && !collapsed.has(root.node.id!) && (
+                  <div className="flex items-start justify-center gap-4 mt-8">
+                    {root.children.map((child) => (
+                      <OrgSubtree
+                        key={child.node.id}
+                        treeNode={child}
+                        allNodes={allNodes}
+                        photoMap={photoMap}
+                        draggedId={draggedId}
+                        dropTargetId={dropTargetId}
+                        selectedNodeId={selectedNodeId}
+                        collapsed={collapsed}
+                        onToggleCollapse={toggleCollapse}
+                        onDragStart={handleDragStart}
+                        onDragOver={handleDragOver}
+                        onDragLeave={handleDragLeave}
+                        onDrop={handleDrop}
+                        onDragEnd={handleDragEnd}
+                        onSelectNode={onSelectNode}
+                        setCardRef={setCardRef}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
+            ))}
           </div>
-        ))}
+
+          {/* Root drop zone */}
+          {draggedId !== null && (
+            <div
+              onDragOver={handleRootDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleRootDrop}
+              className="mt-6 rounded-lg border-2 border-dashed px-4 py-3 text-center text-xs transition-colors"
+              style={{
+                borderColor: dropTargetId === -1 ? 'var(--color-moss)' : 'var(--color-border)',
+                background: dropTargetId === -1 ? 'rgba(63,93,74,0.06)' : 'transparent',
+                color: 'var(--color-warm-gray)',
+                position: 'relative',
+                zIndex: 1,
+              }}
+            >
+              Drop here to make top-level
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Root drop zone */}
-      {draggedId !== null && (
-        <div
-          onDragOver={handleRootDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleRootDrop}
-          className="mt-6 rounded-lg border-2 border-dashed px-4 py-3 text-center text-xs transition-colors"
-          style={{
-            borderColor: dropTargetId === -1 ? 'var(--color-moss)' : 'var(--color-border)',
-            background: dropTargetId === -1 ? 'rgba(63,93,74,0.06)' : 'transparent',
-            color: 'var(--color-warm-gray)',
-            position: 'relative',
-            zIndex: 1,
-          }}
+      {/* Zoom controls — positioned over the canvas */}
+      <div
+        data-zoom-controls
+        className="absolute bottom-4 right-4 z-20 flex items-center gap-0.5 rounded border border-rule select-none"
+        style={{ background: 'var(--color-paper)', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}
+      >
+        <button
+          onClick={zoomOut}
+          title="Zoom out"
+          className="px-2.5 py-1.5 text-sm text-ink-2 hover:bg-paper-2 transition-colors rounded-l cursor-pointer"
         >
-          Drop here to make top-level
-        </div>
-      )}
+          −
+        </button>
+        <span
+          className="cs-mono px-2 py-1.5 text-[11px] text-ink-2"
+          style={{ minWidth: '3.5em', textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}
+        >
+          {Math.round(transform.scale * 100)}%
+        </span>
+        <button
+          onClick={zoomIn}
+          title="Zoom in"
+          className="px-2.5 py-1.5 text-sm text-ink-2 hover:bg-paper-2 transition-colors cursor-pointer"
+        >
+          +
+        </button>
+        <div className="w-px self-stretch bg-rule" />
+        <button
+          onClick={handleFitToView}
+          title="Fit to view"
+          className="px-2 py-1.5 text-[11px] cs-mono text-ink-2 hover:bg-paper-2 transition-colors cursor-pointer"
+        >
+          FIT
+        </button>
+        <button
+          onClick={resetTransform}
+          title="Reset to 100%"
+          className="px-2 py-1.5 text-[11px] cs-mono text-ink-2 hover:bg-paper-2 transition-colors rounded-r cursor-pointer"
+        >
+          1:1
+        </button>
+      </div>
+
+      {/* Interaction hint */}
+      <div className="absolute bottom-4 left-4 z-20 cs-mono text-[10px] select-none pointer-events-none" style={{ color: 'var(--color-mist)' }}>
+        Scroll to zoom · Space + drag to pan
+      </div>
     </div>
   );
 }
@@ -382,6 +489,7 @@ function OrgCard({
   return (
     <div
       ref={(el) => setCardRef(nodeId, el)}
+      data-org-card
       draggable
       onDragStart={(e) => onDragStart(e, nodeId)}
       onDragOver={(e) => onDragOver(e, nodeId)}
