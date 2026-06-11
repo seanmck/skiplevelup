@@ -186,7 +186,7 @@ export function useCanvasTransform() {
     setTransform({ scale: 1, panX: 0, panY: 0 });
   }, []);
 
-  const fitToView = useCallback((contentWidth: number, contentHeight: number) => {
+  const fitToView = useCallback((contentWidth: number, contentHeight: number, offsetX = 0, offsetY = 0) => {
     const vp = viewportRef.current;
     if (!vp || contentWidth <= 0 || contentHeight <= 0) return;
     const padding = 60;
@@ -197,14 +197,15 @@ export function useCanvasTransform() {
     const ns = clamp(Math.min(sx, sy), MIN_SCALE, 1.5);
     setTransform({
       scale: ns,
-      panX: (vw - contentWidth * ns) / 2,
-      panY: (vh - contentHeight * ns) / 2,
+      panX: (vw - contentWidth * ns) / 2 - offsetX * ns,
+      panY: (vh - contentHeight * ns) / 2 - offsetY * ns,
     });
   }, []);
 
   return {
     transform,
     viewportRef,
+    spaceHeldRef,
     handleViewportMouseDown,
     handleDragStartCapture,
     zoomIn,
