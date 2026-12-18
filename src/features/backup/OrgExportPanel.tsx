@@ -53,7 +53,7 @@ export function OrgExportPanel() {
       const data = await buildOrgExport(managerId);
       downloadOrgExport(data, selectedManager.name);
       setStatus(
-        `Exported ${data.people.length} ${data.people.length === 1 ? 'person' : 'people'} (${data.rewards.length} reward records).`,
+        `Exported ${data.people.length} ${data.people.length === 1 ? 'person' : 'people'} (${data.rewards.length} reward records, ${data.talentDiscussions?.length ?? 0} talent discussions, ${data.reviews.length} Connects).`,
       );
     } catch {
       setError('Failed to build org export.');
@@ -65,7 +65,8 @@ export function OrgExportPanel() {
       <h2 className="mb-1 text-xl font-bold text-walnut">Share with Manager</h2>
       <p className="mb-5 text-sm text-warm-gray">
         Export objective HR-style data for a manager's full org chain so they can run their own copy
-        of Skip Level Up. 1:1 notes, talent-discussion content, and personal context stay local.
+        of Skip Level Up, along with talent-discussion content, retention risk, and Connect history.
+        1:1 notes and personal context stay local.
       </p>
 
       {status && <p className="mb-4 text-sm text-sage">{status}</p>}
@@ -124,6 +125,9 @@ export function OrgExportPanel() {
             <li>Promo timeline</li>
             <li>Full rewards history (promotions, bonuses, ratings, equity)</li>
             <li>Departure metadata (date, destination)</li>
+            <li>Talent-discussion content (category, strengths, development, etc.)</li>
+            <li>Retention risk</li>
+            <li>Connect history</li>
           </ul>
         </div>
         <div className="rounded-lg border border-border bg-cream p-4">
@@ -132,10 +136,9 @@ export function OrgExportPanel() {
           </p>
           <ul className="space-y-1 text-sm text-walnut">
             <li>1:1 notes, moods, follow-ups, wins</li>
-            <li>Talent-discussion content and reviews</li>
             <li>Theme coverage</li>
             <li>Manager note, family, hobbies, personal notes, priorities</li>
-            <li>Retention risk, departure notes</li>
+            <li>Departure notes</li>
             <li>Last/next meeting timestamps</li>
           </ul>
         </div>
