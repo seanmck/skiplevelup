@@ -202,8 +202,20 @@ export function useCanvasTransform() {
     });
   }, []);
 
+  /** Pan (keeping the current zoom) so canvas point (x, y) sits at the viewport centre. */
+  const centerOn = useCallback((x: number, y: number) => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    setTransform((prev) => ({
+      scale: prev.scale,
+      panX: vp.clientWidth / 2 - x * prev.scale,
+      panY: vp.clientHeight / 2 - y * prev.scale,
+    }));
+  }, []);
+
   return {
     transform,
+    centerOn,
     viewportRef,
     spaceHeldRef,
     handleViewportMouseDown,

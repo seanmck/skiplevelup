@@ -92,11 +92,78 @@ export async function renameScenario(id: number, name: string) {
 
 /* ── Node CRUD ── */
 
+/**
+ * Nodes for a scenario, minus anyone who has left the team since it was created.
+ *
+ * Roster-linked nodes whose person is departed (or no longer exists) are hidden, and
+ * their reports are shown under the nearest remaining manager. Nothing is deleted, so
+ * restoring a departed person brings their card back. Re-renders when people change.
+ */
 export function usePlaygroundNodes(scenarioId: number | undefined) {
-  return useLiveQuery(
-    () => (scenarioId ? db.playgroundNodes.where('scenarioId').equals(scenarioId).toArray() : []),
-    [scenarioId],
-  ) ?? [];
+  return useLiveQuery(async () => {
+    if (!scenarioId) return [];
+    const nodes = await db.playgroundNodes.where('scenarioId').equals(scenarioId).toArray();
+    const sourceIds = [...new Set(
+      nodes.flatMap((n) => (n.sourcePersonId !== null ? [n.sourcePersonId] : [])),
+    )];
+    const people = await db.people.bulkGet(sourceIds);
+    const activePersonIds = new Set<number>();
+    for (const p of people) {
+      if (p?.id !== undefined && !p.departed) activePersonIds.add(p.id);
+    }
+    return withoutDepartedPeople(nodes, activePersonIds);
+  }, [scenarioId]) ?? [];
+}
+
+/**
+ * Drop roster-linked nodes whose person isn't in `activePersonIds`, re-pointing each
+ * remaining node's parent at its nearest ancestor that is still present.
+ */
+export function withoutDepartedPeople(
+  nodes: PlaygroundNode[],
+  activePersonIds: Set<number>,
+): PlaygroundNode[] {
+  const byId = new Map<number, PlaygroundNode>();
+  for (const n of nodes) if (n.id !== undefined) byId.set(n.id, n);
+
+  const isGone = (n: PlaygroundNode) =>
+    n.sourcePersonId !== null && !activePersonIds.has(n.sourcePersonId);
+
+  if (!nodes.some(isGone)) return nodes;
+
+  const result: PlaygroundNode[] = [];
+  for (const n of nodes) {
+    if (isGone(n)) continue;
+    let parentId = n.parentNodeId;
+    const seen = new Set<number>();
+    while (parentId !== null) {
+      const parent = byId.get(parentId);
+      if (!parent || !isGone(parent) || seen.has(parentId)) break;
+      seen.add(parentId);
+      parentId = parent.parentNodeId;
+    }
+    result.push(parentId === n.parentNodeId ? n : { ...n, parentNodeId: parentId });
+  }
+  return result;
+}
+
+/** Ids of `nodeId` and everyone below it, using the full (not collapsed) tree. */
+export function subtreeIds(nodeId: number, nodes: PlaygroundNode[]): Set<number> {
+  const childrenOf = new Map<number, number[]>();
+  for (const n of nodes) {
+    if (n.id === undefined || n.parentNodeId === null) continue;
+    const list = childrenOf.get(n.parentNodeId) ?? [];
+    list.push(n.id);
+    childrenOf.set(n.parentNodeId, list);
+  }
+  const ids = new Set<number>([nodeId]);
+  const stack = [nodeId];
+  while (stack.length) {
+    for (const c of childrenOf.get(stack.pop()!) ?? []) {
+      if (!ids.has(c)) { ids.add(c); stack.push(c); }
+    }
+  }
+  return ids;
 }
 
 export async function reparentNode(nodeId: number, newParentNodeId: number | null) {

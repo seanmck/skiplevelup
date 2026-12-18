@@ -8,7 +8,7 @@ import {
   addHypotheticalNode,
   buildPlaygroundTree,
 } from './usePlaygroundData';
-import { PlaygroundTree } from './PlaygroundTree';
+import { PlaygroundTree, type FocusRequest } from './PlaygroundTree';
 import { PlaygroundNodeDrawer } from './PlaygroundNodeDrawer';
 import type { PlaygroundNode } from '../../types';
 
@@ -26,6 +26,7 @@ export function PlaygroundEditorPage() {
   const [showAddForm, setShowAddForm] = useState(false);
   const [addLabel, setAddLabel] = useState('');
   const [addRole, setAddRole] = useState('');
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
 
   const nameInputRef = useRef<HTMLInputElement>(null);
 
@@ -40,6 +41,10 @@ export function PlaygroundEditorPage() {
 
   const handleSelectNode = useCallback((node: PlaygroundNode) => {
     setSelectedNodeId(node.id ?? null);
+  }, []);
+
+  const handleReparented = useCallback((nodeId: number, newParentNodeId: number | null) => {
+    setFocusRequest((prev) => ({ nodeId, expectedParentId: newParentNodeId, seq: (prev?.seq ?? 0) + 1 }));
   }, []);
 
   function startRename() {
@@ -106,7 +111,7 @@ export function PlaygroundEditorPage() {
               </h1>
             )}
             <p className="mt-1 text-sm text-warm-gray">
-              {nodes.length} people · Drag to rearrange reporting lines
+              {nodes.length} people · Drag a card onto another, or click a card and change “Reports to”
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -165,12 +170,15 @@ export function PlaygroundEditorPage() {
         onSelectNode={handleSelectNode}
         selectedNodeId={selectedNodeId}
         photoMap={photoMap}
+        focusRequest={focusRequest}
       />
 
       {/* Detail drawer */}
       <PlaygroundNodeDrawer
         node={selectedNode}
+        allNodes={nodes}
         onClose={() => setSelectedNodeId(null)}
+        onReparented={handleReparented}
       />
     </div>
   );

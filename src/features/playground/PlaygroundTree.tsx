@@ -24,7 +24,21 @@ interface Props {
   onSelectNode: (node: PlaygroundNode) => void;
   selectedNodeId: number | null;
   photoMap: Map<number, string>;
+  /**
+   * Ask the canvas to re-organise and bring a node into view once its parent in
+   * `allNodes` matches `expectedParentId` (i.e. once a reparent has landed).
+   * Bump `seq` to issue a new request.
+   */
+  focusRequest?: FocusRequest | null;
 }
+
+export interface FocusRequest {
+  nodeId: number;
+  expectedParentId: number | null;
+  seq: number;
+}
+
+const HIGHLIGHT_MS = 1600;
 
 interface ConnectorLine {
   x1: number; y1: number;
@@ -124,12 +138,12 @@ function findTreeNode(roots: PlaygroundTreeNode[], id: number): PlaygroundTreeNo
    PlaygroundTree — the main canvas component
    ═══════════════════════════════════════════════ */
 
-export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, photoMap }: Props) {
+export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, photoMap, focusRequest }: Props) {
   /* ── zoom / pan ── */
   const {
     transform, viewportRef, spaceHeldRef,
     handleViewportMouseDown, handleDragStartCapture,
-    zoomIn, zoomOut, resetTransform, fitToView,
+    zoomIn, zoomOut, resetTransform, fitToView, centerOn,
   } = useCanvasTransform();
 
   /* ── positions (absolute canvas coords per node) ── */
@@ -139,6 +153,7 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
   const [reparentMode, setReparentMode]     = useState(false);
   const [dropTargetId, setDropTargetId]     = useState<number | null>(null);
   const [isAnimating, setIsAnimating]       = useState(false);
+  const [highlightNodeId, setHighlightNodeId] = useState<number | null>(null);
 
   const cardRefs          = useRef<Map<number, HTMLDivElement>>(new Map());
   const dragRef           = useRef<DragState | null>(null);
@@ -178,8 +193,15 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
   }, [autoLayout]);
 
   /* ── keep positions in sync: add new nodes, prune deleted ones ── */
+  const prevNodeIdsRef = useRef<Set<number> | null>(null);
   useEffect(() => {
     const currentIds = new Set(allNodes.map(n => n.id!));
+
+    // Someone left (e.g. departed from the team): re-organise so their reports
+    // don't hang under an empty gap.
+    const prevIds = prevNodeIdsRef.current;
+    if (prevIds && [...prevIds].some(id => !currentIds.has(id))) pendingOrganize.current = true;
+    prevNodeIdsRef.current = currentIds;
     setPositions(prev => {
       const next = new Map(prev);
       let changed = false;
@@ -205,6 +227,51 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
       setTimeout(() => setIsAnimating(false), 350);
     }
   }, [allNodes, autoLayout]);
+
+  /* ── focus a node after an out-of-canvas reparent (e.g. the drawer's picker) ── */
+  const handledFocusSeq = useRef<number | null>(null);
+  const highlightTimer  = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const req = focusRequest;
+    if (!req || handledFocusSeq.current === req.seq) return;
+
+    // Wait for the reparent to show up in the data.
+    const node = allNodes.find(n => n.id === req.nodeId);
+    if (!node || node.parentNodeId !== req.expectedParentId) return;
+
+    // Expand any collapsed ancestor so the node is visible; the layout recomputes
+    // and this effect runs again.
+    const byId = new Map(allNodes.map(n => [n.id!, n]));
+    const collapsedAncestors: number[] = [];
+    for (let pid = node.parentNodeId, guard = 0; pid !== null && guard < allNodes.length; guard++) {
+      if (collapsed.has(pid)) collapsedAncestors.push(pid);
+      pid = byId.get(pid)?.parentNodeId ?? null;
+    }
+    if (collapsedAncestors.length > 0) {
+      setCollapsed(prev => {
+        const next = new Set(prev);
+        for (const id of collapsedAncestors) next.delete(id);
+        return next;
+      });
+      return;
+    }
+
+    handledFocusSeq.current = req.seq;
+    setIsAnimating(true);
+    setPositions(new Map(autoLayout));
+    setTimeout(() => setIsAnimating(false), 350);
+
+    const p = autoLayout.get(req.nodeId);
+    if (p) centerOn(p.x + CARD_WIDTH / 2, p.y + CARD_HEIGHT_EST / 2);
+
+    setHighlightNodeId(req.nodeId);
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    highlightTimer.current = setTimeout(() => setHighlightNodeId(null), HIGHLIGHT_MS);
+  }, [focusRequest, allNodes, autoLayout, collapsed, centerOn]);
+
+  useEffect(() => () => {
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+  }, []);
 
   /* ── collapse / expand ── */
   const toggleCollapse = useCallback((id: number) => {
@@ -478,6 +545,7 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
                   node={node}
                   photoMap={photoMap}
                   isSelected={selectedNodeId === nid}
+                  isHighlighted={highlightNodeId === nid}
                   isDragging={draggingNodeId === nid}
                   isReparentSource={reparentMode && draggingNodeId === nid}
                   isDropTarget={dropTargetId === nid}
@@ -535,7 +603,7 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
 
       {/* Interaction hint */}
       <div className="absolute bottom-4 left-4 z-20 cs-mono text-[10px] select-none pointer-events-none" style={{ color: 'var(--color-mist)' }}>
-        Drag to move · ⌥ + drag to reparent · Scroll to zoom · Space + drag to pan
+        Drop a card on another to change its manager · Alt/⌥ + drag to make top-level · Scroll to zoom · Space + drag to pan
       </div>
     </div>
   );
@@ -546,13 +614,14 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
    ═══════════════════════════════════════════════ */
 
 function OrgCard({
-  node, photoMap, isSelected, isDragging, isReparentSource, isDropTarget,
+  node, photoMap, isSelected, isHighlighted, isDragging, isReparentSource, isDropTarget,
   hasChildren, isCollapsed, descendantCount,
   onToggleCollapse, onMouseDown, setCardRef,
 }: {
   node: PlaygroundNode;
   photoMap: Map<number, string>;
   isSelected: boolean;
+  isHighlighted: boolean;
   isDragging: boolean;
   isReparentSource: boolean;
   isDropTarget: boolean;
@@ -587,7 +656,9 @@ function OrgCard({
             : isSelected
               ? '2px solid var(--color-gold)'
               : '1px solid var(--color-border)',
-        boxShadow: isDragging
+        boxShadow: isHighlighted
+          ? '0 0 0 4px var(--color-gold), 0 6px 20px rgba(0,0,0,0.12)'
+          : isDragging
           ? '0 6px 20px rgba(0,0,0,0.12)'
           : isSelected ? '0 2px 8px rgba(0,0,0,0.08)' : '0 1px 3px rgba(0,0,0,0.04)',
         userSelect: 'none',
