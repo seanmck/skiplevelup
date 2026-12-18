@@ -6,6 +6,7 @@ import { addWin } from '../../db/hooks/useWins';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { IMPACT_SCALE, impactLabel } from '../../shared/impactScale';
+import { placeEventDateLabels } from './rewardsChartLabels';
 import { syncPersonLevelFromPromotions } from '../../db/promotionLevels';
 import { TalentDiscussionSection } from './TalentDiscussionSection';
 import { VelocitySection } from '../velocity/VelocitySection';
@@ -496,6 +497,12 @@ function RewardsChart({
   }
 
   const yTicks = [0, 50, 100, 150, 200];
+  const toDateLabel = (r: { date: Date }) => ({ x: x(r.date), text: formatLabel(r.date) });
+  const eventDateLabels = placeEventDateLabels(
+    ratings.map(toDateLabel),
+    events.map(toDateLabel),
+    { min: PAD.left, max: W - PAD.right, gap: 40 }
+  );
   const linePoints = ratings.map((r) => `${x(r.date)},${y(r.value!)}`).join(' ');
 
   return (
@@ -521,9 +528,13 @@ function RewardsChart({
           const cx = x(r.date);
           const label = r.type === 'promotion' && r.note ? `→ ${r.note}` : sym.label;
           const pillW = Math.max(36, label.length * 6 + 12);
+          const dateLabel = eventDateLabels[i];
           return (
             <g key={`e-${i}`}>
               <line x1={cx} y1={PAD.top} x2={cx} y2={PAD.top + plotH} stroke={sym.color} strokeWidth="1" strokeDasharray="4,3" opacity="0.5" />
+              {dateLabel && (
+                <text x={dateLabel.x} y={H - PAD.bottom + 14} textAnchor="middle" className="fill-warm-gray" style={{ fontSize: '9px', fontFamily: 'IBM Plex Mono, monospace' }}>{dateLabel.text}</text>
+              )}
               <rect x={cx - pillW / 2} y={H - PAD.bottom + 22} width={pillW} height="16" rx="3" fill={sym.color} opacity="0.15" />
               <text x={cx} y={H - PAD.bottom + 33} textAnchor="middle" fill={sym.color} style={{ fontSize: '9px', fontFamily: 'IBM Plex Mono, monospace', fontWeight: 500 }}>{label}</text>
             </g>
