@@ -4,13 +4,14 @@ import { Avatar } from '../../shared/Avatar';
 import {
   type PlaygroundTreeNode,
   reparentNode,
+  subtreeIds,
 } from './usePlaygroundData';
 import { useCanvasTransform } from './useCanvasTransform';
 
 /* ── Constants ── */
 
 const CARD_WIDTH = 160;
-const CARD_GAP_X = 32;
+const CARD_GAP_X = 24;
 const ROOT_GAP_X = 64;
 const LEVEL_GAP_Y = 80;
 const CARD_HEIGHT_EST = 110;
@@ -30,7 +31,29 @@ interface Props {
    * Bump `seq` to issue a new request.
    */
   focusRequest?: FocusRequest | null;
+  /** Called once a `focusRequest` has been acted on, so it isn't replayed on remount. */
+  onFocusRequestHandled?: () => void;
+  /** The manager whose team fills the canvas; null = the top level (all roots). */
+  focusId: number | null;
+  /** Make a manager's team the canvas (null = top level). */
+  onFocus: (id: number | null) => void;
+  /** Reports which outline row (if any) a card drag is hovering. */
+  onOutlineDrag?: (state: OutlineDragState | null) => void;
+  /** A card was dropped on an outline row: move `nodeId` under `targetId` (null = top level). */
+  onOutlineDrop?: (nodeId: number, targetId: number | null) => void;
 }
+
+/**
+ * A card drag in progress, as seen by the outline. `targetId` is the row under the
+ * cursor: a node id, null for the "Top level" row, or undefined when over no row.
+ */
+export interface OutlineDragState {
+  draggedId: number;
+  targetId: number | null | undefined;
+}
+
+/** Attribute marking an outline row as a drop target: a node id, or "top". */
+export const OUTLINE_DROP_ATTR = 'data-outline-drop';
 
 export interface FocusRequest {
   nodeId: number;
@@ -39,6 +62,8 @@ export interface FocusRequest {
 }
 
 const HIGHLIGHT_MS = 1600;
+/** The smallest zoom a team opens at; below this, names get hard to read. */
+const READABLE_MIN_SCALE = 0.7;
 
 interface ConnectorLine {
   x1: number; y1: number;
@@ -52,7 +77,13 @@ interface DragState {
   startMouseY: number;
   startPositions: Map<number, { x: number; y: number }>;
   descendantIds: Set<number>;
+  /** The dragged node and everyone under it, including people hidden on the canvas. */
+  subtree: Set<number>;
   hasMoved: boolean;
+  /** Outline row under the cursor (see OutlineDragState.targetId). */
+  outlineTarget: number | null | undefined;
+  /** Whether the outline has been told about this drag yet. */
+  hasReported?: boolean;
 }
 
 /* ── Tree-layout algorithm ── */
@@ -125,6 +156,12 @@ function countDescendants(tn: PlaygroundTreeNode): number {
   return n;
 }
 
+/** Whether `id` currently has anyone under it (i.e. was already a manager). */
+function rootsHaveChildren(roots: PlaygroundTreeNode[], id: number): boolean {
+  const tn = findTreeNode(roots, id);
+  return !!tn && tn.children.length > 0;
+}
+
 function findTreeNode(roots: PlaygroundTreeNode[], id: number): PlaygroundTreeNode | null {
   for (const r of roots) {
     if (r.node.id === id) return r;
@@ -138,7 +175,20 @@ function findTreeNode(roots: PlaygroundTreeNode[], id: number): PlaygroundTreeNo
    PlaygroundTree — the main canvas component
    ═══════════════════════════════════════════════ */
 
-export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, photoMap, focusRequest }: Props) {
+export function PlaygroundTree({
+  roots: allRoots, allNodes, onSelectNode, selectedNodeId, photoMap,
+  focusRequest, onFocusRequestHandled, focusId, onFocus, onOutlineDrag, onOutlineDrop,
+}: Props) {
+  /* ── what's on the canvas: the focused manager's team, or every top-level person ── */
+  const focusTreeNode = useMemo(
+    () => (focusId === null ? null : findTreeNode(allRoots, focusId)),
+    [allRoots, focusId],
+  );
+  const roots = useMemo(
+    () => (focusTreeNode ? [focusTreeNode] : allRoots),
+    [focusTreeNode, allRoots],
+  );
+
   /* ── zoom / pan ── */
   const {
     transform, viewportRef, spaceHeldRef,
@@ -148,12 +198,17 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
 
   /* ── positions (absolute canvas coords per node) ── */
   const [positions, setPositions] = useState<Map<number, { x: number; y: number }>>(new Map());
-  const [collapsed, setCollapsed]  = useState<Set<number>>(new Set());
+  /** Teams opened in place. Everything else below the focused manager starts closed. */
+  const [expanded, setExpanded]    = useState<Set<number>>(new Set());
   const [draggingNodeId, setDraggingNodeId] = useState<number | null>(null);
   const [reparentMode, setReparentMode]     = useState(false);
   const [dropTargetId, setDropTargetId]     = useState<number | null>(null);
   const [isAnimating, setIsAnimating]       = useState(false);
   const [highlightNodeId, setHighlightNodeId] = useState<number | null>(null);
+  /** The opening zoom has been applied; anything that pans must wait for it. */
+  const [initialFitDone, setInitialFitDone] = useState(false);
+  /** Cursor chip shown while a card is dragged over an outline row. */
+  const [outlineChip, setOutlineChip] = useState<{ x: number; y: number } | null>(null);
 
   const cardRefs          = useRef<Map<number, HTMLDivElement>>(new Map());
   const dragRef           = useRef<DragState | null>(null);
@@ -165,6 +220,20 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
 
   transformRef.current    = transform;
   dropTargetIdRef.current = dropTargetId;
+
+  /* ── closed teams: every manager on the canvas except the focus and those opened in place ── */
+  const collapsed = useMemo(() => {
+    const ids = new Set<number>();
+    (function walk(nodes: PlaygroundTreeNode[]) {
+      for (const tn of nodes) {
+        const id = tn.node.id!;
+        if (tn.children.length === 0) continue;
+        if (id === focusId || expanded.has(id)) walk(tn.children);
+        else ids.add(id);
+      }
+    })(roots);
+    return ids;
+  }, [roots, focusId, expanded]);
 
   /* ── auto-layout (recomputed when tree shape or collapsed set changes) ── */
   const autoLayout = useMemo(
@@ -228,9 +297,21 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
     }
   }, [allNodes, autoLayout]);
 
-  /* ── focus a node after an out-of-canvas reparent (e.g. the drawer's picker) ── */
-  const handledFocusSeq = useRef<number | null>(null);
+  /* ── pulse a card with the gold highlight ring ── */
   const highlightTimer  = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashCard = useCallback((id: number) => {
+    setHighlightNodeId(id);
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    highlightTimer.current = setTimeout(() => setHighlightNodeId(null), HIGHLIGHT_MS);
+  }, []);
+
+  /*
+   * ── bring a node into view after a reparent made outside the canvas (the drawer's
+   * picker) or a search in the outline. If the person is on the canvas, centre and
+   * highlight them; if only their (closed) manager is, pulse the manager. Teams are
+   * never opened for this — the outline shows where someone went when it's off-canvas.
+   */
+  const handledFocusSeq = useRef<number | null>(null);
   useEffect(() => {
     const req = focusRequest;
     if (!req || handledFocusSeq.current === req.seq) return;
@@ -238,36 +319,23 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
     // Wait for the reparent to show up in the data.
     const node = allNodes.find(n => n.id === req.nodeId);
     if (!node || node.parentNodeId !== req.expectedParentId) return;
-
-    // Expand any collapsed ancestor so the node is visible; the layout recomputes
-    // and this effect runs again.
-    const byId = new Map(allNodes.map(n => [n.id!, n]));
-    const collapsedAncestors: number[] = [];
-    for (let pid = node.parentNodeId, guard = 0; pid !== null && guard < allNodes.length; guard++) {
-      if (collapsed.has(pid)) collapsedAncestors.push(pid);
-      pid = byId.get(pid)?.parentNodeId ?? null;
-    }
-    if (collapsedAncestors.length > 0) {
-      setCollapsed(prev => {
-        const next = new Set(prev);
-        for (const id of collapsedAncestors) next.delete(id);
-        return next;
-      });
-      return;
-    }
+    if (autoLayout.size === 0 || !initialFitDone) return;
 
     handledFocusSeq.current = req.seq;
     setIsAnimating(true);
     setPositions(new Map(autoLayout));
     setTimeout(() => setIsAnimating(false), 350);
 
-    const p = autoLayout.get(req.nodeId);
-    if (p) centerOn(p.x + CARD_WIDTH / 2, p.y + CARD_HEIGHT_EST / 2);
-
-    setHighlightNodeId(req.nodeId);
-    if (highlightTimer.current) clearTimeout(highlightTimer.current);
-    highlightTimer.current = setTimeout(() => setHighlightNodeId(null), HIGHLIGHT_MS);
-  }, [focusRequest, allNodes, autoLayout, collapsed, centerOn]);
+    const shown = visibleNodeIds.has(req.nodeId)
+      ? req.nodeId
+      : node.parentNodeId !== null && visibleNodeIds.has(node.parentNodeId) ? node.parentNodeId : null;
+    if (shown !== null) {
+      const p = autoLayout.get(shown);
+      if (p) centerOn(p.x + CARD_WIDTH / 2, p.y + CARD_HEIGHT_EST / 2);
+      flashCard(shown);
+    }
+    onFocusRequestHandled?.();
+  }, [focusRequest, allNodes, autoLayout, visibleNodeIds, centerOn, flashCard, onFocusRequestHandled, initialFitDone]);
 
   useEffect(() => () => {
     if (highlightTimer.current) clearTimeout(highlightTimer.current);
@@ -275,7 +343,7 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
 
   /* ── collapse / expand ── */
   const toggleCollapse = useCallback((id: number) => {
-    setCollapsed(prev => {
+    setExpanded(prev => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id); else next.add(id);
       return next;
@@ -347,6 +415,11 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
   const positionsRef = useRef(positions);   positionsRef.current = positions;
   const rootsRef     = useRef(roots);       rootsRef.current     = roots;
   const collapsedRef = useRef(collapsed);   collapsedRef.current = collapsed;
+  const allNodesRef  = useRef(allNodes);    allNodesRef.current  = allNodes;
+  const onSelectRef  = useRef(onSelectNode); onSelectRef.current = onSelectNode;
+  const onOutlineDragRef = useRef(onOutlineDrag); onOutlineDragRef.current = onOutlineDrag;
+  const onOutlineDropRef = useRef(onOutlineDrop); onOutlineDropRef.current = onOutlineDrop;
+  const flashCardRef = useRef(flashCard);   flashCardRef.current = flashCard;
 
   const handleCardMouseDown = useCallback((e: React.MouseEvent, nodeId: number) => {
     if (e.button !== 0) return;
@@ -370,15 +443,15 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
       startMouseY: e.clientY,
       startPositions: sp,
       descendantIds: descs,
+      subtree: subtreeIds(nodeId, allNodesRef.current),
       hasMoved: false,
+      outlineTarget: undefined,
     };
     setDraggingNodeId(nodeId);
     setReparentMode(e.altKey);
   }, [spaceHeldRef]);
 
   /* ── global mouse-move / mouse-up for card drag ── */
-  const allNodesRef = useRef(allNodes);     allNodesRef.current = allNodes;
-  const onSelectRef = useRef(onSelectNode); onSelectRef.current = onSelectNode;
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
@@ -400,17 +473,33 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
           return next;
         });
 
-        // Detect card under cursor for drop-to-reparent (look through dragged subtree)
+        // Detect an outline row, or a card, under the cursor for drop-to-reparent
+        // (look through the dragged subtree).
         const excludeIds = new Set([d.nodeId, ...d.descendantIds]);
         const elements = document.elementsFromPoint(e.clientX, e.clientY);
         let targetId: number | null = null;
+        let outlineTarget: number | null | undefined = undefined;
         for (const el of elements) {
+          const rowEl = el.closest(`[${OUTLINE_DROP_ATTR}]`);
+          if (rowEl) {
+            const raw = rowEl.getAttribute(OUTLINE_DROP_ATTR);
+            const rid = raw === 'top' ? null : Number(raw);
+            // Never onto yourself or anyone under you, even people hidden on the canvas.
+            if (rid === null || !d.subtree.has(rid)) outlineTarget = rid;
+            break;
+          }
           const cardEl = el.closest('[data-node-id]');
           if (!cardEl) continue;
           const nid = Number(cardEl.getAttribute('data-node-id'));
           if (!excludeIds.has(nid)) { targetId = nid; break; }
         }
         setDropTargetId(targetId);
+        setOutlineChip(outlineTarget !== undefined ? { x: e.clientX, y: e.clientY } : null);
+        if (outlineTarget !== d.outlineTarget || !d.hasReported) {
+          d.outlineTarget = outlineTarget;
+          d.hasReported = true;
+          onOutlineDragRef.current?.({ draggedId: d.nodeId, targetId: outlineTarget });
+        }
       } else {
         const el = document.elementFromPoint(e.clientX, e.clientY);
         const rootDrop = el?.closest('[data-root-drop-zone]');
@@ -435,11 +524,20 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
         const node = allNodesRef.current.find(n => n.id === d.nodeId);
         if (node) onSelectRef.current(node);
       } else if (d.mode === 'move') {
-        // Dropped on another card → reparent
+        onOutlineDragRef.current?.(null);
         const tid = dropTargetIdRef.current;
-        if (tid !== null && tid > 0) {
+        if (d.outlineTarget !== undefined) {
+          // Dropped on an outline row → move to that team (or the top level)
+          pendingOrganize.current = true;
+          onOutlineDropRef.current?.(d.nodeId, d.outlineTarget);
+        } else if (tid !== null && tid > 0) {
+          // Dropped on another card → reparent. A closed manager stays closed;
+          // their card pulses and their count goes up instead.
           await reparentNode(d.nodeId, tid);
           pendingOrganize.current = true;
+          if (collapsedRef.current.has(tid) || !rootsHaveChildren(rootsRef.current, tid)) {
+            flashCardRef.current(tid);
+          }
         }
       } else if (d.mode === 'reparent') {
         const tid = dropTargetIdRef.current;
@@ -452,6 +550,7 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
       setDraggingNodeId(null);
       setReparentMode(false);
       setDropTargetId(null);
+      setOutlineChip(null);
     };
 
     window.addEventListener('mousemove', onMove);
@@ -463,9 +562,13 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
   useEffect(() => {
     if (!hasInitialFit.current && positions.size > 0 && canvasBounds.width > 0) {
       hasInitialFit.current = true;
-      requestAnimationFrame(() =>
-        fitToView(canvasBounds.width, canvasBounds.height, canvasBounds.minX, canvasBounds.minY),
-      );
+      // Open at a readable size: never zoom past 100%, and never shrink below
+      // READABLE_MIN_SCALE just to squeeze a wide team in.
+      requestAnimationFrame(() => {
+        fitToView(canvasBounds.width, canvasBounds.height, canvasBounds.minX, canvasBounds.minY,
+          { minScale: READABLE_MIN_SCALE, maxScale: 1, padding: 32 });
+        setInitialFitDone(true);
+      });
     }
   }, [positions, canvasBounds, fitToView]);
 
@@ -479,8 +582,8 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
     return (
       <div
         ref={viewportRef}
-        className="relative rounded border border-dashed border-rule"
-        style={{ height: 'calc(100vh - 260px)', minHeight: '400px', overflow: 'hidden' }}
+        className="relative"
+        style={{ height: '100%', minHeight: '400px', overflow: 'hidden' }}
       >
         <div className="flex h-full items-center justify-center italic text-warm-gray">
           No people in this scenario. Add someone to get started.
@@ -492,9 +595,9 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
   return (
     <div
       ref={viewportRef}
-      className="relative rounded border border-rule"
+      className="relative"
       style={{
-        height: 'calc(100vh - 260px)',
+        height: '100%',
         minHeight: '400px',
         overflow: 'hidden',
         background: 'var(--color-cream)',
@@ -551,8 +654,10 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
                   isDropTarget={dropTargetId === nid}
                   hasChildren={tn ? tn.children.length > 0 : false}
                   isCollapsed={collapsed.has(nid)}
+                  isFocusRoot={nid === focusId}
                   descendantCount={tn ? countDescendants(tn) : 0}
                   onToggleCollapse={toggleCollapse}
+                  onFocus={onFocus}
                   onMouseDown={handleCardMouseDown}
                   setCardRef={setCardRef}
                 />
@@ -561,6 +666,39 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
           })}
         </div>
       </div>
+
+      {/* Cursor chip while dragging over the outline (the card itself is clipped to the canvas) */}
+      {outlineChip && draggingNodeId !== null && (
+        <div
+          className="pointer-events-none fixed z-50 rounded-md px-2.5 py-1 text-xs font-medium"
+          style={{
+            left: outlineChip.x + 14, top: outlineChip.y + 10,
+            background: 'var(--color-paper)', color: 'var(--color-walnut)',
+            border: '1px solid var(--color-moss)', boxShadow: '0 4px 14px rgba(0,0,0,0.14)',
+          }}
+        >
+          {allNodes.find(n => n.id === draggingNodeId)?.label}
+        </div>
+      )}
+
+      {/* Up a level */}
+      {focusId !== null && (() => {
+        const parentId = focusTreeNode?.node.parentNodeId ?? null;
+        const parent = parentId !== null ? allNodes.find(n => n.id === parentId) : undefined;
+        return (
+          <button
+            onMouseDown={e => e.stopPropagation()}
+            onClick={() => onFocus(parent ? parentId : null)}
+            className="absolute top-3 left-1/2 -translate-x-1/2 z-20 rounded-full px-3 py-1 text-xs transition-colors cursor-pointer hover:text-walnut"
+            style={{
+              background: 'var(--color-paper)', color: 'var(--color-warm-gray)',
+              border: '1px dashed var(--color-border)',
+            }}
+          >
+            ↑ {parent ? `${parent.label}'s team` : 'Top level'}
+          </button>
+        );
+      })()}
 
       {/* Reparent "make top-level" drop zone */}
       {reparentMode && draggingNodeId !== null && (
@@ -602,8 +740,9 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
       </div>
 
       {/* Interaction hint */}
-      <div className="absolute bottom-4 left-4 z-20 cs-mono text-[10px] select-none pointer-events-none" style={{ color: 'var(--color-mist)' }}>
-        Drop a card on another to change its manager · Alt/⌥ + drag to make top-level · Scroll to zoom · Space + drag to pan
+      <div className="absolute bottom-4 left-4 z-20 cs-mono text-[10px] select-none pointer-events-none"
+        style={{ color: 'var(--color-mist)', maxWidth: 'calc(100% - 330px)' }}>
+        Drop on a card or an outline name to change manager · ⌥-drag for top level · Space-drag to pan
       </div>
     </div>
   );
@@ -615,8 +754,8 @@ export function PlaygroundTree({ roots, allNodes, onSelectNode, selectedNodeId, 
 
 function OrgCard({
   node, photoMap, isSelected, isHighlighted, isDragging, isReparentSource, isDropTarget,
-  hasChildren, isCollapsed, descendantCount,
-  onToggleCollapse, onMouseDown, setCardRef,
+  hasChildren, isCollapsed, isFocusRoot, descendantCount,
+  onToggleCollapse, onFocus, onMouseDown, setCardRef,
 }: {
   node: PlaygroundNode;
   photoMap: Map<number, string>;
@@ -627,8 +766,10 @@ function OrgCard({
   isDropTarget: boolean;
   hasChildren: boolean;
   isCollapsed: boolean;
+  isFocusRoot: boolean;
   descendantCount: number;
   onToggleCollapse: (id: number) => void;
+  onFocus: (id: number) => void;
   onMouseDown: (e: React.MouseEvent, id: number) => void;
   setCardRef: (id: number, el: HTMLDivElement | null) => void;
 }) {
@@ -688,14 +829,6 @@ function OrgCard({
         {node.label}
       </div>
 
-      {/* Team size badge */}
-      {descendantCount > 0 && (
-        <span className="mt-1 font-mono text-[10px]"
-          style={{ color: 'var(--color-warm-gray)', letterSpacing: '0.04em' }}>
-          {descendantCount} {descendantCount === 1 ? 'report' : 'reports'}
-        </span>
-      )}
-
       {isHypothetical && (
         <span className="mt-1 rounded px-1.5 py-0.5 font-mono text-[9px]"
           style={{ background: 'var(--color-mist)', color: 'var(--color-paper)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
@@ -715,21 +848,46 @@ function OrgCard({
         </div>
       )}
 
-      {/* Collapse / expand toggle */}
-      {hasChildren && (
-        <button
-          onMouseDown={e => e.stopPropagation()}
-          onClick={e => { e.stopPropagation(); onToggleCollapse(nodeId); }}
-          className="mt-2 flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-mono transition-colors"
-          style={{
-            background: 'var(--color-cream-card)', color: 'var(--color-warm-gray)',
-            border: '1px solid var(--color-border)', cursor: 'pointer', letterSpacing: '0.06em',
-          }}
-        >
-          <span className={`inline-block transition-transform ${isCollapsed ? '' : 'rotate-90'}`} style={{ fontSize: '8px' }}>▶</span>
-          {isCollapsed ? 'Expand' : 'Collapse'}
-        </button>
-      )}
+      {/* Team: size, open in place, focus */}
+      {hasChildren && (isFocusRoot ? (
+        <span className="mt-2 font-mono text-[10px]"
+          style={{ color: 'var(--color-warm-gray)', letterSpacing: '0.04em' }}>
+          {peopleLabel(descendantCount)}
+        </span>
+      ) : (
+        <div className="mt-2 flex items-center gap-1">
+          <button
+            onMouseDown={e => e.stopPropagation()}
+            onClick={e => { e.stopPropagation(); onToggleCollapse(nodeId); }}
+            title={isCollapsed ? 'Show their team here' : 'Hide their team'}
+            className="flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-mono transition-colors hover:text-walnut"
+            style={{
+              background: 'var(--color-cream-card)', color: 'var(--color-warm-gray)',
+              border: '1px solid var(--color-border)', cursor: 'pointer', letterSpacing: '0.04em',
+            }}
+          >
+            <span className={`inline-block transition-transform ${isCollapsed ? '' : 'rotate-90'}`} style={{ fontSize: '8px' }}>▶</span>
+            {peopleLabel(descendantCount)}
+          </button>
+          <button
+            onMouseDown={e => e.stopPropagation()}
+            onClick={e => { e.stopPropagation(); onFocus(nodeId); }}
+            title="Focus on this team"
+            aria-label="Focus on this team"
+            className="rounded px-1.5 py-0.5 text-[10px] font-mono transition-colors hover:text-walnut hover:border-gold"
+            style={{
+              background: 'var(--color-cream-card)', color: 'var(--color-warm-gray)',
+              border: '1px solid var(--color-border)', cursor: 'pointer', letterSpacing: '0.04em',
+            }}
+          >
+            →
+          </button>
+        </div>
+      ))}
     </div>
   );
+}
+
+function peopleLabel(n: number): string {
+  return `${n} ${n === 1 ? 'person' : 'people'}`;
 }
