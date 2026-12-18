@@ -5,7 +5,7 @@ import { addNote } from '../../db/hooks/useNotes';
 import { addWin } from '../../db/hooks/useWins';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
-import { IMPACT_SCALE, impactLabel } from '../../shared/impactScale';
+import { impactLabel, impactScaleFor } from '../../shared/impactScale';
 import { placeEventDateLabels } from './rewardsChartLabels';
 import { syncPersonLevelFromPromotions } from '../../db/promotionLevels';
 import { TalentDiscussionSection } from './TalentDiscussionSection';
@@ -558,8 +558,12 @@ function RewardsSection({
   const [value, setValue] = useState('');
   const [note, setNote] = useState('');
 
+  const impactScale = impactScaleFor(Number(date.slice(0, 4)));
+  // A value picked before the date moved to the other scale no longer counts.
+  const impactValue = impactScale.some((i) => String(i.value) === value) ? value : '';
+
   async function handleSave() {
-    const numValue = value ? parseInt(value, 10) : undefined;
+    const numValue = impactValue ? parseInt(impactValue, 10) : undefined;
     const rewardDate = new Date(date + 'T12:00:00');
     await db.rewards.add({
       personId,
@@ -611,9 +615,9 @@ function RewardsSection({
           {type === 'perf-rating' && (
             <div>
               <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">Impact</label>
-              <select value={value} onChange={(e) => setValue(e.target.value)} className="w-full rounded border border-border bg-cream px-3 py-2 text-sm text-walnut focus:border-gold focus:outline-none">
+              <select value={impactValue} onChange={(e) => setValue(e.target.value)} className="w-full rounded border border-border bg-cream px-3 py-2 text-sm text-walnut focus:border-gold focus:outline-none">
                 <option value="">Select…</option>
-                {IMPACT_SCALE.map((i) => <option key={i.value} value={i.value}>{i.label} ({i.value})</option>)}
+                {impactScale.map((i) => <option key={i.value} value={i.value}>{i.label ? `${i.label} (${i.value})` : i.value}</option>)}
               </select>
             </div>
           )}
@@ -640,7 +644,9 @@ function RewardsSection({
 
       {sorted.length > 0 ? (
         <div className="space-y-2">
-          {sorted.map((r) => (
+          {sorted.map((r) => {
+            const label = r.type === 'perf-rating' ? impactLabel(r.value, new Date(r.date).getFullYear()) : undefined;
+            return (
             <div key={r.id} className={`group flex items-center justify-between rounded-r-lg border-l-2 bg-cream-card px-4 py-3 ${REWARD_COLORS[r.type] ?? 'border-l-border'}`}>
               <div>
                 <div className="flex items-center gap-3">
@@ -650,7 +656,7 @@ function RewardsSection({
                   )}
                   {r.value != null && (
                     <span className="text-sm text-walnut">
-                      {r.type === 'perf-rating' && impactLabel(r.value) && <>{impactLabel(r.value)} <span className="text-warm-gray">·</span> </>}
+                      {label && <>{label} <span className="text-warm-gray">·</span> </>}
                       <span className="font-mono font-medium text-gold">{r.value}</span>
                     </span>
                   )}
@@ -662,7 +668,8 @@ function RewardsSection({
               </div>
               <button onClick={() => handleDelete(r.id!)} className="text-[11px] text-warm-gray opacity-0 group-hover:opacity-100 hover:text-terracotta transition-all flex-shrink-0">Delete</button>
             </div>
-          ))}
+            );
+          })}
         </div>
       ) : null}
     </section>

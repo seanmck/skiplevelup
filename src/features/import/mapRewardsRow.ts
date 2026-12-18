@@ -36,7 +36,7 @@ function pick(normalized: Record<string, string>, keys: string[]): string {
   return '';
 }
 
-export function mapRewardsRow(row: RawRow): MappedRewardsRow | null {
+export function mapRewardsRow(row: RawRow, fiscalYear: number): MappedRewardsRow | null {
   const normalized: Record<string, string> = {};
   for (const [k, v] of Object.entries(row)) {
     normalized[k.toLowerCase().trim()] = v;
@@ -52,7 +52,7 @@ export function mapRewardsRow(row: RawRow): MappedRewardsRow | null {
     employee,
     currentLevel: pick(normalized, ['current level', 'level']),
     impactRaw,
-    impact: parseImpact(impactRaw),
+    impact: parseImpact(impactRaw, fiscalYear),
     promoRaw,
     promoted: parsePromoIncrease(promoRaw),
   };
