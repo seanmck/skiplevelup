@@ -188,3 +188,21 @@ export interface TalentDiscussion {
   circlesOfImpact?: string;
   processOfLanding?: string;
 }
+
+export interface PlaygroundScenario {
+  id?: number;
+  name: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PlaygroundNode {
+  id?: number;
+  scenarioId: number;
+  sourcePersonId: number | null;
+  parentNodeId: number | null;
+  label: string;
+  role: string;
+  charter: string;
+  sortOrder: number;
+}

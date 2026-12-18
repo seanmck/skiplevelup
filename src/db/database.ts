@@ -11,6 +11,8 @@ import type {
   TalentDiscussion,
   Tag,
   PromoRubricAssessment,
+  PlaygroundScenario,
+  PlaygroundNode,
 } from '../types';
 
 export class SkipLevelDB extends Dexie {
@@ -25,6 +27,8 @@ export class SkipLevelDB extends Dexie {
   talentDiscussions!: Table<TalentDiscussion, number>;
   tags!: Table<Tag, number>;
   promoRubricAssessments!: Table<PromoRubricAssessment, number>;
+  playgroundScenarios!: Table<PlaygroundScenario, number>;
+  playgroundNodes!: Table<PlaygroundNode, number>;
 
   constructor() {
     super('SkipLevelUpDB');
@@ -53,6 +57,10 @@ export class SkipLevelDB extends Dexie {
     });
     this.version(6).stores({
       promoRubricAssessments: '++id, personId, cycle, &[personId+cycle]',
+    });
+    this.version(7).stores({
+      playgroundScenarios: '++id, name',
+      playgroundNodes: '++id, scenarioId, sourcePersonId, parentNodeId',
     });
   }
 }

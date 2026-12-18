@@ -48,6 +48,7 @@ function useNavItems(): NavItemSpec[] {
     { to: '/follow-ups', label: 'Follow-ups' },
     { to: '/team',       label: 'Roster' },
     { to: '/promos',     label: 'Promos' },
+    { to: '/playground',  label: 'Playground' },
     { to: '/former',     label: 'Former' },
     { to: '/settings',   label: 'Settings' },
     { to: '/help',       label: 'Help' },
@@ -69,6 +70,7 @@ function pageBreadcrumb(pathname: string): string {
   if (pathname.startsWith('/follow-ups')) return 'Follow-ups';
   if (pathname.startsWith('/team')) return 'Roster';
   if (pathname.startsWith('/promos')) return 'Promos';
+  if (pathname.startsWith('/playground')) return 'Org Playground';
   if (pathname.startsWith('/former')) return 'Former';
   if (pathname.startsWith('/settings')) return 'Settings';
   if (pathname.startsWith('/help')) return 'Help';
@@ -179,7 +181,7 @@ export function Layout() {
       <main className="relative flex-1 overflow-auto">
         <TopoWatermark />
         <div className="relative px-10 pt-7 pb-12">
-          <div className="mx-auto max-w-[1180px]">
+          <div className={location.pathname.startsWith('/playground') ? '' : 'mx-auto max-w-[1180px]'}>
             {/* Top crumb row */}
             <div className="flex items-baseline justify-between">
               <span className="cs-eyebrow">{pageBreadcrumb(location.pathname)}</span>
