@@ -243,8 +243,8 @@ npm run dev`}</Code>
                   <Td>
                     <UI>Employee</UI> (name or alias), <UI>Impact</UI> (0/70/100/140/200 or
                     {' '}Unsatisfactory → Transformational), <UI>Promotion increase</UI> (non-zero = promoted),
-                    {' '}<UI>Current Level</UI> (pre-promotion; new level is +1). You pick the rewards date
-                    {' '}at upload. Bonus, stock and merit columns are ignored.
+                    {' '}<UI>Current Level</UI> (pre-promotion; new level is +1). You pick the fiscal year
+                    {' '}at upload; everything is dated September 1 of that year. Bonus, stock and merit columns are ignored.
                   </Td>
                 </Tr>
                 <Tr>
