@@ -305,7 +305,7 @@ export function PromoImportFlow({ inline }: { inline?: boolean }) {
   return <div>{content}</div>;
 }
 
-function BucketSection<T>({
+export function BucketSection<T>({
   title,
   subtitle,
   rows,

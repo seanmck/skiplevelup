@@ -5,6 +5,7 @@ import { addNote } from '../../db/hooks/useNotes';
 import { addWin } from '../../db/hooks/useWins';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
+import { IMPACT_SCALE, impactLabel } from '../../shared/impactScale';
 import { TalentDiscussionSection } from './TalentDiscussionSection';
 import { VelocitySection } from '../velocity/VelocitySection';
 import { useIsRedacted } from '../../shared/ManagerDataContext';
@@ -593,8 +594,11 @@ function RewardsSection({
           </div>
           {type === 'perf-rating' && (
             <div>
-              <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">Score (0–200)</label>
-              <input type="number" min="0" max="200" value={value} onChange={(e) => setValue(e.target.value)} placeholder="e.g., 120" className="w-full rounded border border-border bg-cream px-3 py-2 font-mono text-sm text-walnut placeholder:text-warm-gray/50 focus:border-gold focus:outline-none" />
+              <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">Impact</label>
+              <select value={value} onChange={(e) => setValue(e.target.value)} className="w-full rounded border border-border bg-cream px-3 py-2 text-sm text-walnut focus:border-gold focus:outline-none">
+                <option value="">Select…</option>
+                {IMPACT_SCALE.map((i) => <option key={i.value} value={i.value}>{i.label} ({i.value})</option>)}
+              </select>
             </div>
           )}
           {type === 'promotion' && (
@@ -628,7 +632,12 @@ function RewardsSection({
                   {r.type === 'promotion' && r.note && (
                     <span className="rounded border border-border bg-cream px-2 py-0.5 font-mono text-xs text-walnut">→ {r.note}</span>
                   )}
-                  {r.value != null && <span className="font-mono text-sm font-medium text-gold">{r.value}</span>}
+                  {r.value != null && (
+                    <span className="text-sm text-walnut">
+                      {r.type === 'perf-rating' && impactLabel(r.value) && <>{impactLabel(r.value)} <span className="text-warm-gray">·</span> </>}
+                      <span className="font-mono font-medium text-gold">{r.value}</span>
+                    </span>
+                  )}
                   <span className="font-mono text-xs text-warm-gray">
                     {new Date(r.date).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
                   </span>
