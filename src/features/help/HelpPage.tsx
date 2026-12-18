@@ -238,6 +238,16 @@ npm run dev`}</Code>
                   </Td>
                 </Tr>
                 <Tr>
+                  <Td><strong>Annual rewards</strong></Td>
+                  <Td><UI>Settings → Import rewards</UI></Td>
+                  <Td>
+                    <UI>Employee</UI> (name or alias), <UI>Impact</UI> (0/70/100/140/200 or
+                    {' '}Unsatisfactory → Transformational), <UI>Promotion increase</UI> (non-zero = promoted),
+                    {' '}<UI>Current Level</UI> (pre-promotion; new level is +1). You pick the rewards date
+                    {' '}at upload. Bonus, stock and merit columns are ignored.
+                  </Td>
+                </Tr>
+                <Tr>
                   <Td><strong>Talent discussion</strong></Td>
                   <Td><UI>Talent Discussion → Import</UI></Td>
                   <Td>

@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { ImportFlow } from '../import/ImportFlow';
 import { PromoImportFlow } from '../import/PromoImportFlow';
+import { RewardsImportFlow } from '../import/RewardsImportFlow';
 import { TalentDiscussionPage } from '../talent-discussion/TalentDiscussionPage';
 import { RubricImportFlow } from '../promo-discussion/RubricImportFlow';
 import { BackupPanel } from '../backup/BackupPanel';
 import { OrgExportPanel } from '../backup/OrgExportPanel';
 
-type SettingsTab = 'import' | 'promos' | 'talent' | 'rubric' | 'share' | 'backup';
+type SettingsTab = 'import' | 'promos' | 'rewards' | 'talent' | 'rubric' | 'share' | 'backup';
 
 const tabs: { key: SettingsTab; label: string }[] = [
   { key: 'import', label: 'Import People' },
   { key: 'promos', label: 'Import Promos' },
+  { key: 'rewards', label: 'Import Rewards' },
   { key: 'talent', label: 'Talent Discussion' },
   { key: 'rubric', label: 'Promo Rubric' },
   { key: 'share', label: 'Share with Manager' },
@@ -47,6 +49,7 @@ export function SettingsPage() {
       <div className="rounded-lg border border-border bg-cream-card p-6">
         {tab === 'import' && <ImportFlow inline />}
         {tab === 'promos' && <PromoImportFlow inline />}
+        {tab === 'rewards' && <RewardsImportFlow inline />}
         {tab === 'talent' && <TalentDiscussionPage hideHeader />}
         {tab === 'rubric' && <RubricImportFlow inline />}
         {tab === 'share' && <OrgExportPanel />}
