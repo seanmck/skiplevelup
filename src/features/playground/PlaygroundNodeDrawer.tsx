@@ -1,14 +1,19 @@
 import { useState } from 'react';
 import { Drawer } from '../../shared/Drawer';
-import { updateNode, removeNode } from './usePlaygroundData';
+import { updateNode, removeNode, reparentNode } from './usePlaygroundData';
+import { ManagerPicker } from './ManagerPicker';
 import type { PlaygroundNode } from '../../types';
 
 interface Props {
   node: PlaygroundNode | null;
+  /** Every node currently in the scenario (departed people already removed). */
+  allNodes: PlaygroundNode[];
   onClose: () => void;
+  /** Fired after the "Reports to" picker has moved `nodeId` under `newParentNodeId`. */
+  onReparented: (nodeId: number, newParentNodeId: number | null) => void;
 }
 
-export function PlaygroundNodeDrawer({ node, onClose }: Props) {
+export function PlaygroundNodeDrawer({ node, allNodes, onClose, onReparented }: Props) {
   const [edits, setEdits] = useState<{ label: string; role: string; charter: string } | null>(null);
 
   // Track which node we're editing so we can reset when the node changes
@@ -36,6 +41,19 @@ export function PlaygroundNodeDrawer({ node, onClose }: Props) {
     setEdits(null);
     setEditingNodeId(null);
     onClose();
+  }
+
+  /** Picking a manager applies immediately (keeping any unsaved edits) and closes the
+   *  drawer so the canvas can show where the person landed. */
+  async function handlePickManager(newParentNodeId: number | null) {
+    if (!node?.id) return;
+    const nodeId = node.id;
+    if (!needsReset && edits) await updateNode(nodeId, { label, role, charter });
+    await reparentNode(nodeId, newParentNodeId);
+    setEdits(null);
+    setEditingNodeId(null);
+    onClose();
+    onReparented(nodeId, newParentNodeId);
   }
 
   async function handleRemove() {
@@ -110,6 +128,14 @@ export function PlaygroundNodeDrawer({ node, onClose }: Props) {
               className="w-full rounded-lg border border-border bg-cream px-3 py-2 text-sm text-walnut focus:border-gold focus:outline-none"
             />
           </div>
+
+          {/* Reports to */}
+          <ManagerPicker
+            key={node.id}
+            node={node}
+            allNodes={allNodes}
+            onPick={handlePickManager}
+          />
 
           {/* Charter */}
           <div>
