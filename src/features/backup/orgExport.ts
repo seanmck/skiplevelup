@@ -1,5 +1,5 @@
 import { db } from '../../db/database';
-import type { Person, Reward } from '../../types';
+import type { Person, Review, Reward, TalentDiscussion } from '../../types';
 import type { BackupData } from './backup';
 
 const PERSON_ALLOWED_FIELDS = [
@@ -15,6 +15,7 @@ const PERSON_ALLOWED_FIELDS = [
   'since',
   'photo',
   'location',
+  'retentionRisk',
   'managerId',
   'relationshipType',
   'promoTimeline',
@@ -73,9 +74,11 @@ function stripPerson(person: Person, isDirectReport: boolean): Partial<Person> {
 }
 
 export async function buildOrgExport(rootId: number): Promise<BackupData> {
-  const [allPeople, allRewards] = await Promise.all([
+  const [allPeople, allRewards, allTalentDiscussions, allReviews] = await Promise.all([
     db.people.toArray(),
     db.rewards.toArray(),
+    db.talentDiscussions.toArray(),
+    db.reviews.toArray(),
   ]);
 
   // The chosen manager is the receiving user — exclude them from the export
@@ -90,6 +93,10 @@ export async function buildOrgExport(rootId: number): Promise<BackupData> {
   const filteredRewards: Reward[] = allRewards.filter(
     (r) => includedIds.has(r.personId),
   );
+  const filteredTalentDiscussions: TalentDiscussion[] = allTalentDiscussions.filter(
+    (t) => includedIds.has(t.personId),
+  );
+  const filteredReviews: Review[] = allReviews.filter((r) => includedIds.has(r.personId));
 
   return {
     version: 1,
@@ -100,9 +107,9 @@ export async function buildOrgExport(rootId: number): Promise<BackupData> {
     followUps: [],
     wins: [],
     rewards: filteredRewards,
-    reviews: [],
+    reviews: filteredReviews,
     themeCoverage: [],
-    talentDiscussions: [],
+    talentDiscussions: filteredTalentDiscussions,
   };
 }
 
