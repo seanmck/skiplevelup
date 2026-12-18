@@ -141,7 +141,7 @@ export function RewardsImportFlow({ inline }: { inline?: boolean }) {
             Upload the annual rewards CSV. Reads <strong>Employee</strong>, <strong>Rating</strong>{' '}
             ({impactScale.map((i) => i.value).join('/')}
             {impactScale.some((i) => i.label) && ' or the label'}), <strong>Promotion increase</strong> and{' '}
-            <strong>Current Level</strong>. Bonus, stock and merit columns are ignored. Any non-zero
+            <strong>Current Level</strong> (or <strong>Level at Rewards</strong>). Bonus, stock and merit columns are ignored. Any non-zero
             promotion increase records a promotion to the next level.
           </p>
           <div className="mb-5 max-w-xs">

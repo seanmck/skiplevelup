@@ -244,7 +244,7 @@ npm run dev`}</Code>
                     <UI>Employee</UI> (name or alias), <UI>Rating</UI> (or <UI>Impact</UI>; 0/70/100/140/200 or
                     {' '}Unsatisfactory → Transformational; for FY25 and earlier,
                     {' '}0/60/80/100/120/140/160/180/200), <UI>Promotion increase</UI> (non-zero = promoted),
-                    {' '}<UI>Current Level</UI> (pre-promotion; new level is +1). You pick the fiscal year
+                    {' '}<UI>Current Level</UI> (or <UI>Level at Rewards</UI>; pre-promotion, new level is +1). You pick the fiscal year
                     {' '}at upload; everything is dated September 1 of that year. Bonus, stock and merit columns are ignored.
                   </Td>
                 </Tr>

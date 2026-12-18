@@ -50,7 +50,7 @@ export function mapRewardsRow(row: RawRow, fiscalYear: number): MappedRewardsRow
 
   return {
     employee,
-    currentLevel: pick(normalized, ['current level', 'level']),
+    currentLevel: pick(normalized, ['current level', 'level at rewards', 'level']),
     impactRaw,
     impact: parseImpact(impactRaw, fiscalYear),
     promoRaw,
