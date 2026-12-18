@@ -4,6 +4,7 @@ import {
   useScenario,
   usePlaygroundNodes,
   usePersonPhotos,
+  usePersonLevels,
   renameScenario,
   addHypotheticalNode,
   buildPlaygroundTree,
@@ -12,6 +13,8 @@ import {
 import { PlaygroundTree, type FocusRequest, type OutlineDragState } from './PlaygroundTree';
 import { PlaygroundOutline } from './PlaygroundOutline';
 import { PlaygroundNodeDrawer } from './PlaygroundNodeDrawer';
+import { computeHealth, useHealthLimits } from './playgroundHealth';
+import { useManagerDataSettings } from '../../shared/ManagerDataContext';
 import type { PlaygroundNode } from '../../types';
 
 const OUTLINE_COLLAPSED_KEY = 'playground.outlineCollapsed';
@@ -24,6 +27,24 @@ export function PlaygroundEditorPage() {
   const nodes = usePlaygroundNodes(scenarioId);
   const photoMap = usePersonPhotos(nodes);
   const roots = useMemo(() => buildPlaygroundTree(nodes), [nodes]);
+
+  /* ── org health: levels (live from the roster for real people), limits, flags ── */
+  const personLevels = usePersonLevels(nodes);
+  const healthLimits = useHealthLimits();
+  const levelOf = useCallback(
+    (n: PlaygroundNode) => (n.sourcePersonId !== null ? personLevels.get(n.sourcePersonId) : n.level),
+    [personLevels],
+  );
+  const health = useMemo(
+    () => computeHealth(nodes, levelOf, healthLimits),
+    [nodes, levelOf, healthLimits],
+  );
+  // "Hide manager data": a redacted roster manager's level label is hidden (they still count).
+  const { hideManagerData, managerIds } = useManagerDataSettings();
+  const visibleLevelOf = useCallback((n: PlaygroundNode) => {
+    if (hideManagerData && n.sourcePersonId !== null && managerIds.has(n.sourcePersonId)) return undefined;
+    return levelOf(n);
+  }, [hideManagerData, managerIds, levelOf]);
 
   const [selectedNodeId, setSelectedNodeId] = useState<number | null>(null);
   const [editingName, setEditingName] = useState(false);
@@ -260,6 +281,8 @@ export function PlaygroundEditorPage() {
           onToggleCollapsed={toggleOutline}
           drag={outlineDrag}
           flashId={flashRow ? flashRow.id : undefined}
+          health={health}
+          limits={healthLimits}
         />
         <div className="min-w-0 flex-1">
           <PlaygroundTree
@@ -275,6 +298,9 @@ export function PlaygroundEditorPage() {
             onFocus={setFocusId}
             onOutlineDrag={setOutlineDrag}
             onOutlineDrop={handleOutlineDrop}
+            health={health}
+            limits={healthLimits}
+            levelOf={visibleLevelOf}
           />
         </div>
       </div>
@@ -285,6 +311,8 @@ export function PlaygroundEditorPage() {
         allNodes={nodes}
         onClose={() => setSelectedNodeId(null)}
         onReparented={handleReparented}
+        level={selectedNode ? visibleLevelOf(selectedNode) : undefined}
+        levelHidden={!!selectedNode && levelOf(selectedNode) !== undefined && visibleLevelOf(selectedNode) === undefined}
       />
     </div>
   );

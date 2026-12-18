@@ -18,13 +18,13 @@ export const COHORT_CATEGORIES: { key: CohortCategory; label: string }[] = [
 ];
 
 // --- Level Group definitions ---
-interface LevelGroupDef {
+export interface LevelGroupDef {
   label: string;
   minLevel: number;
   maxLevel: number;
 }
 
-const LEVEL_GROUPS: LevelGroupDef[] = [
+export const LEVEL_GROUPS: LevelGroupDef[] = [
   { label: 'PM1 (L59–L60)', minLevel: 59, maxLevel: 60 },
   { label: 'PM2 (L61–L62)', minLevel: 61, maxLevel: 62 },
   { label: 'Senior PM (L63–L64)', minLevel: 63, maxLevel: 64 },

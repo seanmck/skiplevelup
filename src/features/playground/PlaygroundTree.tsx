@@ -7,6 +7,9 @@ import {
   subtreeIds,
 } from './usePlaygroundData';
 import { useCanvasTransform } from './useCanvasTransform';
+import { mixFlagText, type HealthLimits, type ManagerHealth, type ScenarioHealth } from './playgroundHealth';
+import { LevelMixBar } from './LevelMixBar';
+import { levelLabel } from '../talent-discussion/segments';
 
 /* ── Constants ── */
 
@@ -41,6 +44,10 @@ interface Props {
   onOutlineDrag?: (state: OutlineDragState | null) => void;
   /** A card was dropped on an outline row: move `nodeId` under `targetId` (null = top level). */
   onOutlineDrop?: (nodeId: number, targetId: number | null) => void;
+  health: ScenarioHealth;
+  limits: HealthLimits;
+  /** A person's level for display, or undefined if unknown or hidden. */
+  levelOf: (node: PlaygroundNode) => string | undefined;
 }
 
 /**
@@ -178,6 +185,7 @@ function findTreeNode(roots: PlaygroundTreeNode[], id: number): PlaygroundTreeNo
 export function PlaygroundTree({
   roots: allRoots, allNodes, onSelectNode, selectedNodeId, photoMap,
   focusRequest, onFocusRequestHandled, focusId, onFocus, onOutlineDrag, onOutlineDrop,
+  health, limits, levelOf,
 }: Props) {
   /* ── what's on the canvas: the focused manager's team, or every top-level person ── */
   const focusTreeNode = useMemo(
@@ -655,6 +663,9 @@ export function PlaygroundTree({
                   hasChildren={tn ? tn.children.length > 0 : false}
                   isCollapsed={collapsed.has(nid)}
                   isFocusRoot={nid === focusId}
+                  level={levelOf(node)}
+                  health={health.managers.get(nid)}
+                  limits={limits}
                   descendantCount={tn ? countDescendants(tn) : 0}
                   onToggleCollapse={toggleCollapse}
                   onFocus={onFocus}
@@ -681,6 +692,13 @@ export function PlaygroundTree({
         </div>
       )}
 
+      {/* Health strip: the focused team, or the whole scenario */}
+      <HealthStrip
+        focusNode={focusTreeNode?.node ?? null}
+        health={health}
+        limits={limits}
+      />
+
       {/* Up a level */}
       {focusId !== null && (() => {
         const parentId = focusTreeNode?.node.parentNodeId ?? null;
@@ -689,7 +707,7 @@ export function PlaygroundTree({
           <button
             onMouseDown={e => e.stopPropagation()}
             onClick={() => onFocus(parent ? parentId : null)}
-            className="absolute top-3 left-1/2 -translate-x-1/2 z-20 rounded-full px-3 py-1 text-xs transition-colors cursor-pointer hover:text-walnut"
+            className="absolute top-14 left-1/2 -translate-x-1/2 z-20 rounded-full px-3 py-1 text-xs transition-colors cursor-pointer hover:text-walnut"
             style={{
               background: 'var(--color-paper)', color: 'var(--color-warm-gray)',
               border: '1px dashed var(--color-border)',
@@ -754,9 +772,12 @@ export function PlaygroundTree({
 
 function OrgCard({
   node, photoMap, isSelected, isHighlighted, isDragging, isReparentSource, isDropTarget,
-  hasChildren, isCollapsed, isFocusRoot, descendantCount,
+  hasChildren, isCollapsed, isFocusRoot, descendantCount, level, health, limits,
   onToggleCollapse, onFocus, onMouseDown, setCardRef,
 }: {
+  level: string | undefined;
+  health: ManagerHealth | undefined;
+  limits: HealthLimits;
   node: PlaygroundNode;
   photoMap: Map<number, string>;
   isSelected: boolean;
@@ -783,7 +804,7 @@ function OrgCard({
       data-org-card
       data-node-id={nodeId}
       onMouseDown={e => onMouseDown(e, nodeId)}
-      className="flex flex-col items-center text-center rounded-lg px-4 py-3 transition-shadow"
+      className="relative flex flex-col items-center text-center rounded-lg px-4 py-3 transition-shadow"
       style={{
         width: `${CARD_WIDTH}px`,
         cursor: isDragging ? 'grabbing' : 'grab',
@@ -837,6 +858,18 @@ function OrgCard({
       )}
 
       <div className="text-xs text-warm-gray mt-0.5 truncate w-full">{node.role}</div>
+      {level && (
+        <div className="cs-mono mt-0.5 text-[10px] text-ink-2">{levelLabel(level)}</div>
+      )}
+
+      {/* Health marks */}
+      {health && (health.spanFlag || health.mixFlag) && (
+        <div className="absolute top-1.5 right-2 flex gap-1 text-[11px]" title={cardHealthTitle(health, limits)}>
+          {health.mixFlag && <span style={{ color: 'var(--color-amber-signal)' }}>◐</span>}
+          {health.spanFlag === 'over' && <span style={{ color: 'var(--color-signal)' }}>▲</span>}
+          {health.spanFlag === 'under' && <span style={{ color: 'var(--color-amber-signal)' }}>▼</span>}
+        </div>
+      )}
 
       {node.charter && (
         <div className="mt-1 text-[11px] leading-snug w-full"
@@ -890,4 +923,77 @@ function OrgCard({
 
 function peopleLabel(n: number): string {
   return `${n} ${n === 1 ? 'person' : 'people'}`;
+}
+
+function cardHealthTitle(h: ManagerHealth, limits: HealthLimits): string {
+  const parts: string[] = [];
+  if (h.spanFlag === 'over') parts.push(`${h.span} direct reports (more than ${limits.maxSpan})`);
+  if (h.spanFlag === 'under') parts.push(`${h.span} direct reports (fewer than ${limits.minSpan})`);
+  if (h.mixFlag) parts.push(mixFlagText(h.mixFlag));
+  return parts.join(' · ');
+}
+
+/* ═══════════════════════════════════════════════
+   HealthStrip — span and level mix for what's on the canvas
+   ═══════════════════════════════════════════════ */
+
+function HealthStrip({ focusNode, health, limits }: {
+  focusNode: PlaygroundNode | null;
+  health: ScenarioHealth;
+  limits: HealthLimits;
+}) {
+  const pill = (text: string, color: string, filled = true) => (
+    <span className="cs-mono whitespace-nowrap rounded-full px-2 py-px text-[10px]"
+      style={{ color, border: `1px solid ${color}`, background: filled ? 'rgba(0,0,0,0.03)' : 'transparent' }}>
+      {text}
+    </span>
+  );
+
+  let left: React.ReactNode;
+  let mixLabel: string;
+  let mix: number[];
+  let mixFlag: React.ReactNode = null;
+
+  if (!focusNode) {
+    left = (
+      <span className="whitespace-nowrap">
+        <b className="text-walnut">Whole scenario</b>
+        {health.avgSpan !== null && <> · Avg span {health.avgSpan} · {health.managers.size} {health.managers.size === 1 ? 'manager' : 'managers'}</>}
+      </span>
+    );
+    mixLabel = 'Level mix';
+    mix = health.overall;
+  } else {
+    const h = health.managers.get(focusNode.id!);
+    const span = h?.span ?? 0;
+    left = (
+      <span className="flex items-center gap-2 whitespace-nowrap">
+        <span><b className="text-walnut">{focusNode.label}'s team</b> · {span === 0 ? 'No direct reports' : `${span} direct ${span === 1 ? 'report' : 'reports'}`}</span>
+        {h?.spanFlag === 'over' && pill(`▲ over ${limits.maxSpan}`, 'var(--color-signal)')}
+        {h?.spanFlag === 'under' && pill(`▼ under ${limits.minSpan}`, 'var(--color-amber-signal)')}
+        {h && !h.spanFlag && pill('OK', 'var(--color-moss)', false)}
+      </span>
+    );
+    mixLabel = !h || h.isM1 ? 'Level mix' : `Level mix (everyone under ${focusNode.label})`;
+    mix = h?.mix ?? [];
+    if (h?.mixFlag) mixFlag = pill(`◐ ${mixFlagText(h.mixFlag)}`, 'var(--color-amber-signal)');
+  }
+
+  return (
+    <div
+      data-zoom-controls
+      onMouseDown={e => e.stopPropagation()}
+      className="absolute top-0 left-0 right-0 z-20 flex flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2 text-xs text-ink-2"
+      style={{ background: 'var(--color-paper)', borderBottom: '1px solid var(--color-rule-2)' }}
+    >
+      {left}
+      {mix.length > 0 && mix.some(n => n > 0) && (
+        <span className="flex items-center gap-2">
+          <span className="whitespace-nowrap">{mixLabel}</span>
+          <LevelMixBar counts={mix} width={140} />
+          {mixFlag}
+        </span>
+      )}
+    </div>
+  );
 }
