@@ -161,6 +161,8 @@ export interface PromoRubricAssessment {
   id?: number;
   personId: number;
   cycle: string;
+  approved?: boolean;
+  promoRewardId?: number;
   strategic?: RubricRating;
   customer?: RubricRating;
   outcomes?: RubricRating;

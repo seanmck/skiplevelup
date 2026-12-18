@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { parseCsv } from './parseCsv';
 import { mapPromoRow, type MappedPromoRow } from './mapPromoRow';
 import { db } from '../../db/database';
+import { syncPersonLevelFromPromotions } from '../../db/promotionLevels';
 import type { Person, Reward } from '../../types';
 
 type Step = 'pick' | 'preview' | 'done';
@@ -148,20 +149,24 @@ export function PromoImportFlow({ inline }: { inline?: boolean }) {
       return;
     }
 
-    await db.rewards.bulkAdd(
-      toImport.map(({ row, person, normalizedLevel }) => ({
-        personId: person.id!,
-        type: 'promotion' as const,
-        date: row.date!,
-        note: normalizedLevel,
-      }))
-    );
-
-    // Touch updatedAt on affected people so live queries refresh.
     const touchedIds = new Set(toImport.map((r) => r.person.id!));
-    await Promise.all(
-      [...touchedIds].map((id) => db.people.update(id, { updatedAt: now }))
-    );
+    await db.transaction('rw', db.rewards, db.people, async () => {
+      await db.rewards.bulkAdd(
+        toImport.map(({ row, person, normalizedLevel }) => ({
+          personId: person.id!,
+          type: 'promotion' as const,
+          date: row.date!,
+          note: normalizedLevel,
+        }))
+      );
+
+      await Promise.all(
+        [...touchedIds].map(async (id) => {
+          await syncPersonLevelFromPromotions(id, now);
+          await db.people.update(id, { updatedAt: now });
+        })
+      );
+    });
 
     setImportedCount(toImport.length);
     setStep('done');

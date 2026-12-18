@@ -346,8 +346,9 @@ npm run dev`}</Code>
             <Bullets>
               <li>
                 <strong>Review</strong> — pick an upcoming promo cycle. See every candidate timed to that
-                cycle, with their level, time-in-level vs. org average, recent rewards, and risk. Compare
-                two side-by-side with the comparison toggle.
+                cycle, with their level, time-in-level vs. org average, recent rewards, and risk. Select
+                candidates to mark approvals in bulk, which also writes promotion entries to reward
+                history, or compare two to three side-by-side.
               </li>
               <li>
                 <strong>Schedule</strong> — drag candidates between cycles to move their{' '}

@@ -381,13 +381,18 @@ export function ProfileTab({ person }: { person: Person }) {
             )}
           </div>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-            <StatBlock
+            <EditableTextStat
               label="Current Level"
-              value={person.level ?? '—'}
+              value={person.level ?? ''}
+              placeholder="e.g., 63"
+              onSave={(value) =>
+                updatePerson(personId, { level: value || undefined })
+              }
             />
-            <StatBlock
+            <EditableMonthsStat
               label="Time in Level"
-              value={person.levelSince ? formatDuration(person.levelSince) : '—'}
+              date={person.levelSince}
+              onSave={(date) => updatePerson(personId, { levelSince: date })}
               alert={person.levelSince ? monthsSince(person.levelSince) >= 24 : false}
             />
             <StatBlock
@@ -533,10 +538,160 @@ function StatBlock({
   );
 }
 
-function monthsSince(date: Date): number {
-  return Math.floor(
-    (Date.now() - new Date(date).getTime()) / (1000 * 60 * 60 * 24 * 30)
+function EditableTextStat({
+  label,
+  value,
+  placeholder,
+  onSave,
+}: {
+  label: string;
+  value: string;
+  placeholder: string;
+  onSave: (value: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+
+  function commit() {
+    const trimmed = draft.trim();
+    if (trimmed !== value) onSave(trimmed);
+    setEditing(false);
+  }
+
+  function handleKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commit();
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setDraft(value);
+      setEditing(false);
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-border bg-cream-card p-4">
+      <p className="text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
+        {label}
+      </p>
+      {editing ? (
+        <input
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={handleKey}
+          onBlur={commit}
+          placeholder={placeholder}
+          className="mt-1 w-full rounded border border-border bg-cream px-2 py-1 font-mono text-sm text-walnut placeholder:text-warm-gray/40 focus:border-gold focus:outline-none"
+          autoFocus
+        />
+      ) : (
+        <p
+          onClick={() => {
+            setDraft(value);
+            setEditing(true);
+          }}
+          className="mt-1 cursor-pointer font-mono text-lg font-medium text-walnut"
+        >
+          {value || <span className="text-warm-gray/40">—</span>}
+        </p>
+      )}
+    </div>
   );
+}
+
+function EditableMonthsStat({
+  label,
+  date,
+  alert,
+  onSave,
+}: {
+  label: string;
+  date?: Date;
+  alert?: boolean;
+  onSave: (date: Date | undefined) => void;
+}) {
+  const value = date ? monthsSince(date) : undefined;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value?.toString() ?? '');
+
+  function commit() {
+    const trimmed = draft.trim();
+    if (!trimmed) {
+      if (date) onSave(undefined);
+      setEditing(false);
+      return;
+    }
+
+    const months = Number(trimmed);
+    if (!Number.isInteger(months) || months < 0) return;
+    if (months !== value) onSave(monthsAgo(months));
+    setEditing(false);
+  }
+
+  function handleKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commit();
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setDraft(value?.toString() ?? '');
+      setEditing(false);
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-border bg-cream-card p-4">
+      <p className="text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
+        {label}
+      </p>
+      {editing ? (
+        <div className="mt-1 flex items-center gap-1">
+          <input
+            type="number"
+            min="0"
+            step="1"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={handleKey}
+            onBlur={commit}
+            placeholder="Months"
+            className="w-full rounded border border-border bg-cream px-2 py-1 font-mono text-sm text-walnut placeholder:text-warm-gray/40 focus:border-gold focus:outline-none"
+            autoFocus
+          />
+          <span className="text-xs text-warm-gray">mo</span>
+        </div>
+      ) : (
+        <p
+          onClick={() => {
+            setDraft(value?.toString() ?? '');
+            setEditing(true);
+          }}
+          className={`mt-1 cursor-pointer font-mono text-lg font-medium ${alert ? 'text-amber-signal' : 'text-walnut'}`}
+        >
+          {date ? formatDuration(date) : <span className="text-warm-gray/40">—</span>}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function monthsSince(date: Date): number {
+  const start = new Date(date);
+  const now = new Date();
+  let months =
+    (now.getFullYear() - start.getFullYear()) * 12 +
+    now.getMonth() -
+    start.getMonth();
+  if (now.getDate() < start.getDate()) months -= 1;
+  return Math.max(0, months);
+}
+
+function monthsAgo(months: number): Date {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth() - months, 1);
 }
 
 function formatDuration(date: Date): string {

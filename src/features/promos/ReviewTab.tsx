@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { Link } from 'react-router';
 import { Avatar } from '../../shared/Avatar';
+import { db } from '../../db/database';
+import { syncPersonLevelFromPromotions } from '../../db/promotionLevels';
 import { useLatestTalentDiscussions } from '../../db/hooks/useReviewData';
 import { calculateVelocity, classificationColor, type VelocityResult } from '../velocity/calculateVelocity';
 import {
@@ -79,6 +81,14 @@ function avgRewardLevel(rewards: Reward[], personId: number): number | null {
   return Math.round(recent.reduce((sum, r) => sum + r.value!, 0) / recent.length);
 }
 
+function nextLevelLabel(level: string | undefined | null): string | null {
+  if (!level) return null;
+  const match = level.match(/^([A-Za-z]*)(\d+)$/);
+  if (!match) return null;
+  const prefix = match[1] || 'L';
+  return `${prefix}${parseInt(match[2], 10) + 1}`;
+}
+
 type SortField = 'name' | 'level' | 'timeInLevel' | 'vsOwnPace' | 'vsOrg' | 'rewards';
 type SortDir = 'asc' | 'desc';
 
@@ -112,15 +122,44 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
     return map;
   }, [candidates, people, rewards]);
 
-  const now = Date.now();
+  const [now] = useState(() => Date.now());
   const MS_PER_MONTH = 1000 * 60 * 60 * 24 * 30;
 
   // Parse selected quarter into a target date
   const targetDate = useMemo(() => {
     const parsed = parsePromoTimeline(selectedQuarter);
     if (!parsed) return new Date();
-    return new Date(parsed.year, parsed.month, 1);
+    return new Date(parsed.year, parsed.month, 1, 12);
   }, [selectedQuarter]);
+
+  async function ensurePromotionReward(person: Person): Promise<number | undefined> {
+    const targetLevel = nextLevelLabel(person.level);
+    if (!person.id || !targetLevel) return undefined;
+
+    return db.transaction('rw', db.rewards, db.people, async () => {
+      const existing = await db.rewards
+        .where('personId')
+        .equals(person.id!)
+        .filter((reward) => (
+          reward.type === 'promotion' &&
+          reward.note?.toLowerCase() === targetLevel.toLowerCase()
+        ))
+        .first();
+
+      if (existing) return undefined;
+
+      const rewardId = await db.rewards.add({
+        personId: person.id!,
+        type: 'promotion',
+        date: targetDate,
+        note: targetLevel,
+      });
+      const now = new Date();
+      await syncPersonLevelFromPromotions(person.id!, now);
+      await db.people.update(person.id!, { updatedAt: now });
+      return rewardId;
+    });
+  }
 
   function timeInLevel(person: Person): number | null {
     if (!person.levelSince) return null;
@@ -169,20 +208,18 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
     return 'text-walnut';
   }
 
-  const sorted = useMemo(() => {
-    return [...candidates].sort((a, b) => {
-      let cmp = 0;
-      switch (sortField) {
-        case 'name': cmp = a.name.localeCompare(b.name); break;
-        case 'level': cmp = (a.level ?? '').localeCompare(b.level ?? ''); break;
-        case 'timeInLevel': cmp = (timeInLevel(a) ?? 999) - (timeInLevel(b) ?? 999); break;
-        case 'vsOwnPace': cmp = (projectedOwnPaceRatio(a) ?? -1) - (projectedOwnPaceRatio(b) ?? -1); break;
-        case 'vsOrg': cmp = (projectedRatio(a) ?? -1) - (projectedRatio(b) ?? -1); break;
-        case 'rewards': cmp = (avgRewardLevel(rewards, a.id!) ?? -1) - (avgRewardLevel(rewards, b.id!) ?? -1); break;
-      }
-      return sortDir === 'asc' ? cmp : -cmp;
-    });
-  }, [candidates, sortField, sortDir, rewards, velocities]);
+  const sorted = [...candidates].sort((a, b) => {
+    let cmp = 0;
+    switch (sortField) {
+      case 'name': cmp = a.name.localeCompare(b.name); break;
+      case 'level': cmp = (a.level ?? '').localeCompare(b.level ?? ''); break;
+      case 'timeInLevel': cmp = (timeInLevel(a) ?? 999) - (timeInLevel(b) ?? 999); break;
+      case 'vsOwnPace': cmp = (projectedOwnPaceRatio(a) ?? -1) - (projectedOwnPaceRatio(b) ?? -1); break;
+      case 'vsOrg': cmp = (projectedRatio(a) ?? -1) - (projectedRatio(b) ?? -1); break;
+      case 'rewards': cmp = (avgRewardLevel(rewards, a.id!) ?? -1) - (avgRewardLevel(rewards, b.id!) ?? -1); break;
+    }
+    return sortDir === 'asc' ? cmp : -cmp;
+  });
 
   function handleSort(field: SortField) {
     if (sortField === field) {
@@ -203,11 +240,70 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
       const next = new Set(prev);
       if (next.has(id)) {
         next.delete(id);
-      } else if (next.size < 3) {
+      } else {
         next.add(id);
       }
       return next;
     });
+  }
+
+  function toggleAllVisible() {
+    setSelectedIds((prev) => {
+      const visibleIds = sorted.map((p) => p.id!);
+      const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => prev.has(id));
+      if (allVisibleSelected) {
+        const next = new Set(prev);
+        for (const id of visibleIds) next.delete(id);
+        return next;
+      }
+      return new Set([...prev, ...visibleIds]);
+    });
+  }
+
+  const selectedPeople = useMemo(
+    () => candidates.filter((p) => selectedIds.has(p.id!)),
+    [candidates, selectedIds],
+  );
+
+  const approvedCount = useMemo(
+    () => candidates.filter((p) => rubricMap.get(p.id!)?.approved).length,
+    [candidates, rubricMap],
+  );
+
+  const allVisibleSelected = sorted.length > 0 && sorted.every((p) => selectedIds.has(p.id!));
+  const selectedApprovedCount = selectedPeople.filter((p) => rubricMap.get(p.id!)?.approved).length;
+  const hasSelection = selectedPeople.length > 0;
+
+  async function setApprovalForPeople(selected: Person[], approved: boolean) {
+    await Promise.all(
+      selected.map(async (person) => {
+        if (approved) {
+          const rewardId = await ensurePromotionReward(person);
+          await upsertPromoRubricAssessment(person.id!, selectedQuarter, {
+            approved,
+            ...(rewardId === undefined ? {} : { promoRewardId: rewardId }),
+          });
+          return;
+        }
+
+        const assessment = rubricMap.get(person.id!);
+        if (assessment?.promoRewardId) {
+          await db.rewards.delete(assessment.promoRewardId);
+        }
+        await upsertPromoRubricAssessment(person.id!, selectedQuarter, {
+          approved,
+          promoRewardId: undefined,
+        });
+      }),
+    );
+  }
+
+  function handleBulkApproval(approved: boolean) {
+    void setApprovalForPeople(selectedPeople, approved);
+  }
+
+  function handleRowApproval(person: Person, approved: boolean) {
+    void setApprovalForPeople([person], approved);
   }
 
   function handleQuarterChange(value: string) {
@@ -258,13 +354,7 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
     return () => window.removeEventListener('keydown', onKey);
   }, [drawerPersonId]);
 
-  // Close drawer when entering compare mode
-  useEffect(() => {
-    if (comparing) setDrawerPersonId(null);
-  }, [comparing]);
-
   if (comparing) {
-    const selectedPeople = candidates.filter((p) => selectedIds.has(p.id!));
     return (
       <ComparePanel
         people={selectedPeople}
@@ -292,13 +382,52 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
         </select>
       </div>
 
-      {selectedIds.size >= 2 && (
-        <button
-          onClick={() => setComparing(true)}
-          className="rounded bg-walnut px-4 py-2 text-sm font-medium text-cream hover:bg-walnut/90 transition-colors"
-        >
-          Compare Selected ({selectedIds.size})
-        </button>
+      {candidates.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded border border-border bg-cream-card px-4 py-3">
+          <button
+            type="button"
+            onClick={toggleAllVisible}
+            className="rounded border border-border bg-cream px-3 py-1.5 text-xs font-medium text-walnut hover:border-gold transition-colors"
+          >
+            {allVisibleSelected ? 'Deselect all' : 'Select all'}
+          </button>
+          <span className="font-mono text-xs text-warm-gray">
+            {selectedPeople.length} selected · {approvedCount}/{candidates.length} approved
+          </span>
+          <span className="flex-1" />
+          {hasSelection && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleBulkApproval(true)}
+                disabled={selectedApprovedCount === selectedPeople.length}
+                className="rounded bg-moss px-4 py-1.5 text-xs font-medium text-cream transition-colors hover:bg-moss/90 disabled:cursor-default disabled:opacity-40"
+              >
+                Mark approved
+              </button>
+              <button
+                type="button"
+                onClick={() => handleBulkApproval(false)}
+                disabled={selectedApprovedCount === 0}
+                className="rounded border border-border bg-cream px-4 py-1.5 text-xs font-medium text-walnut transition-colors hover:border-gold disabled:cursor-default disabled:opacity-40"
+              >
+                Clear approval
+              </button>
+            </>
+          )}
+          {selectedPeople.length >= 2 && selectedPeople.length <= 3 && (
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerPersonId(null);
+                setComparing(true);
+              }}
+              className="rounded bg-walnut px-4 py-1.5 text-xs font-medium text-cream hover:bg-walnut/90 transition-colors"
+            >
+              Compare Selected ({selectedPeople.length})
+            </button>
+          )}
+        </div>
       )}
 
       {candidates.length === 0 ? (
@@ -352,13 +481,15 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
                 <th className="px-3 py-2 text-center text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray w-20">
                   Rubric
                 </th>
+                <th className="px-3 py-2 text-center text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray w-28">
+                  Approval
+                </th>
               </tr>
             </thead>
             <tbody>
               {sorted.map((person) => {
                 const id = person.id!;
                 const isSelected = selectedIds.has(id);
-                const isDisabled = !isSelected && selectedIds.size >= 3;
                 const isDrawerActive = drawerPersonId === id;
                 const til = timeInLevel(person);
                 const ratio = projectedRatio(person);
@@ -366,6 +497,7 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
                 const vel = velocities.get(id);
                 const avg = avgRewardLevel(rewards, id);
                 const assessment = rubricMap.get(id);
+                const approved = !!assessment?.approved;
                 return (
                   <tr
                     key={id}
@@ -379,7 +511,6 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
                       <input
                         type="checkbox"
                         checked={isSelected}
-                        disabled={isDisabled}
                         onChange={() => toggleSelection(id)}
                         onClick={(e) => e.stopPropagation()}
                         className="accent-walnut"
@@ -404,6 +535,22 @@ export function ReviewTab({ people, rewards }: { people: Person[]; rewards: Rewa
                     </td>
                     <td className="px-3 py-2">
                       <RubricPips assessment={assessment} />
+                    </td>
+                    <td className="px-3 py-2 text-center">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRowApproval(person, !approved);
+                        }}
+                        className={`rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] transition-colors ${
+                          approved
+                            ? 'bg-moss/15 text-moss hover:bg-moss/25'
+                            : 'bg-cream-card text-warm-gray hover:bg-moss/10 hover:text-moss'
+                        }`}
+                      >
+                        {approved ? 'Approved' : 'Pending'}
+                      </button>
                     </td>
                   </tr>
                 );
@@ -444,7 +591,7 @@ function ComparePanel({
   talentMap: Map<number, import('../../types').TalentDiscussion>;
   onBack: () => void;
 }) {
-  const now = Date.now();
+  const [now] = useState(() => Date.now());
   const MS_PER_MONTH = 1000 * 60 * 60 * 24 * 30;
 
   return (
