@@ -1,6 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PlaygroundTreeNode } from './usePlaygroundData';
 import { OUTLINE_DROP_ATTR, type OutlineDragState } from './PlaygroundTree';
+import { mixFlagText, type HealthLimits, type ManagerHealth, type ScenarioHealth } from './playgroundHealth';
+
+type HealthFilter = 'over' | 'under' | 'mix';
+
+const SIGNAL = 'var(--color-signal)';
+const AMBER = 'var(--color-amber-signal)';
+
+function matchesFilter(h: ManagerHealth | undefined, f: HealthFilter): boolean {
+  if (!h) return false;
+  return f === 'mix' ? h.mixFlag !== null : h.spanFlag === f;
+}
 
 /* ═══════════════════════════════════════════════
    PlaygroundOutline — the whole org as an indented list, beside the canvas.
@@ -21,6 +32,8 @@ interface Props {
   drag: OutlineDragState | null;
   /** Row to pulse after someone was moved there (null = the Top level row). */
   flashId: number | null | undefined;
+  health: ScenarioHealth;
+  limits: HealthLimits;
 }
 
 interface Row {
@@ -30,9 +43,10 @@ interface Row {
 }
 
 export function PlaygroundOutline({
-  roots, focusId, onFocus, onReveal, collapsed, onToggleCollapsed, drag, flashId,
+  roots, focusId, onFocus, onReveal, collapsed, onToggleCollapsed, drag, flashId, health, limits,
 }: Props) {
   const [open, setOpen] = useState<Set<number>>(new Set());
+  const [filter, setFilter] = useState<HealthFilter | null>(null);
   const [query, setQuery] = useState('');
 
   const index = useMemo(() => {
@@ -89,9 +103,21 @@ export function PlaygroundOutline({
     return out.sort((a, b) => a.node.label.localeCompare(b.node.label)).slice(0, 50);
   }, [query, index]);
 
-  // How many people a drop would add to a team: the dragged person plus everyone under them.
-  const movedCount = drag ? 1 + (index.counts.get(drag.draggedId) ?? 0) : 0;
   const draggedParent = drag ? index.parent.get(drag.draggedId) ?? null : undefined;
+
+  /** Highlight managers with a flag, opening the outline down to each of them. */
+  function toggleFilter(f: HealthFilter) {
+    if (filter === f) { setFilter(null); return; }
+    setFilter(f);
+    setOpen(prev => {
+      const next = new Set(prev);
+      for (const [id, h] of health.managers) {
+        if (!matchesFilter(h, f)) continue;
+        for (let pid = index.parent.get(id) ?? null; pid !== null; pid = index.parent.get(pid) ?? null) next.add(pid);
+      }
+      return next;
+    });
+  }
 
   function toggleOpen(id: number) {
     setOpen(prev => {
@@ -174,6 +200,8 @@ export function PlaygroundOutline({
           )
         ) : (
           <>
+            <HealthSummary health={health} limits={limits} filter={filter} onToggle={toggleFilter} />
+
             <div
               {...{ [OUTLINE_DROP_ATTR]: 'top' }}
               onClick={() => onFocus(null)}
@@ -190,9 +218,12 @@ export function PlaygroundOutline({
               <div className="px-2 py-3 text-xs italic text-warm-gray">No people yet.</div>
             )}
 
-            {rows.map(({ tn, depth, count }) => {
+            {rows.map(({ tn, depth }) => {
               const id = tn.node.id!;
               const isManager = tn.children.length > 0;
+              const span = tn.children.length;
+              const h = health.managers.get(id);
+              const filtered = filter !== null && matchesFilter(h, filter);
               const isOpen = open.has(id);
               const isTarget = drag?.targetId === id;
               const isHypothetical = tn.node.sourcePersonId === null;
@@ -203,7 +234,11 @@ export function PlaygroundOutline({
                   onClick={() => (isManager ? onFocus(id) : onReveal(id))}
                   title={isManager ? `Focus on ${tn.node.label}'s team` : `Show ${tn.node.label}`}
                   className="flex cursor-pointer items-center gap-1.5 rounded py-1 pr-2 transition-colors hover:bg-paper"
-                  style={{ paddingLeft: `${6 + depth * 14}px`, ...rowStyle(focusId === id, isTarget, flashId === id) }}
+                  style={{
+                    paddingLeft: `${6 + depth * 14}px`,
+                    ...(filtered ? { background: 'rgba(186,134,11,0.14)' } : {}),
+                    ...rowStyle(focusId === id, isTarget, flashId === id),
+                  }}
                 >
                   <span
                     onClick={e => { if (isManager) { e.stopPropagation(); toggleOpen(id); } }}
@@ -230,9 +265,19 @@ export function PlaygroundOutline({
                     </span>
                   )}
                   {(isManager || isTarget) && (
-                    <span className="cs-mono ml-auto flex-shrink-0 pl-2 text-[11px]"
-                      style={{ color: isTarget ? 'var(--color-moss)' : 'var(--color-warm-gray)' }}>
-                      {isTarget && draggedParent !== id ? `${count} → ${count + movedCount}` : count}
+                    <span className="cs-mono ml-auto flex flex-shrink-0 items-center gap-1 pl-2 text-[11px]"
+                      title={h ? healthTitle(h, limits) : undefined}>
+                      {h?.mixFlag && <span style={{ color: AMBER }}>◐</span>}
+                      {h?.spanFlag === 'over' && <span style={{ color: SIGNAL }}>▲</span>}
+                      {h?.spanFlag === 'under' && <span style={{ color: AMBER }}>▼</span>}
+                      <span style={{
+                        color: isTarget ? 'var(--color-moss)'
+                          : h?.spanFlag === 'over' ? SIGNAL
+                          : h?.spanFlag === 'under' ? AMBER
+                          : 'var(--color-warm-gray)',
+                      }}>
+                        {isTarget && draggedParent !== id ? `${span} → ${span + 1}` : span}
+                      </span>
                     </span>
                   )}
                 </div>
@@ -256,4 +301,55 @@ function rowStyle(isFocus: boolean, isTarget: boolean, isFlash: boolean): React.
     return { background: 'var(--color-paper)', boxShadow: 'inset 3px 0 0 var(--color-gold)' };
   }
   return {};
+}
+
+/** Hover text for a manager row: their span, and any flags in words. */
+function healthTitle(h: ManagerHealth, limits: HealthLimits): string {
+  const parts = [`${h.span} direct ${h.span === 1 ? 'report' : 'reports'}`];
+  if (h.spanFlag === 'over') parts.push(`more than ${limits.maxSpan}`);
+  if (h.spanFlag === 'under') parts.push(`fewer than ${limits.minSpan}`);
+  if (h.mixFlag) parts.push(mixFlagText(h.mixFlag));
+  return parts.join(' · ');
+}
+
+/** Scenario-wide numbers, and one clickable line per kind of flag. */
+function HealthSummary({ health, limits, filter, onToggle }: {
+  health: ScenarioHealth;
+  limits: HealthLimits;
+  filter: HealthFilter | null;
+  onToggle: (f: HealthFilter) => void;
+}) {
+  const lines: { key: HealthFilter; mark: string; color: string; text: string; n: number }[] = [
+    { key: 'over', mark: '▲', color: SIGNAL, n: health.overCount, text: `over ${limits.maxSpan} reports` },
+    { key: 'under', mark: '▼', color: AMBER, n: health.underCount, text: `under ${limits.minSpan} reports` },
+    { key: 'mix', mark: '◐', color: AMBER, n: health.mixCount, text: 'uneven level mix' },
+  ];
+  const shown = lines.filter(l => l.n > 0);
+
+  return (
+    <div className="mb-2 rounded-md border border-border px-2.5 py-2 text-xs" style={{ background: 'var(--color-paper)' }}>
+      <div className="cs-eyebrow mb-1">Scenario health</div>
+      <div className="text-ink-2">
+        {health.avgSpan === null ? 'No managers yet' : (
+          <>Avg span <b className="text-walnut">{health.avgSpan}</b> · {health.managers.size} {health.managers.size === 1 ? 'manager' : 'managers'}</>
+        )}
+      </div>
+      <div className="mt-1 space-y-px">
+        {shown.length === 0 ? (
+          health.managers.size > 0 && <div className="text-moss">No flags</div>
+        ) : shown.map(l => (
+          <button
+            key={l.key}
+            onClick={() => onToggle(l.key)}
+            title={filter === l.key ? 'Clear highlight' : 'Highlight these in the outline'}
+            className="flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left transition-colors hover:bg-paper-2 cursor-pointer"
+            style={filter === l.key ? { background: 'rgba(186,134,11,0.14)' } : undefined}
+          >
+            <span style={{ color: l.color }}>{l.mark}</span>
+            <span className="text-walnut">{l.n} {l.text}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }

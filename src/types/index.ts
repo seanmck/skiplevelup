@@ -207,4 +207,6 @@ export interface PlaygroundNode {
   role: string;
   charter: string;
   sortOrder: number;
+  /** Level for a planned hire (e.g. "L61"). Roster-linked nodes use their person's level. */
+  level?: string;
 }

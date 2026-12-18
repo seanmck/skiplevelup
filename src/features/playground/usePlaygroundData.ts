@@ -20,6 +20,24 @@ export function usePersonPhotos(nodes: PlaygroundNode[]): Map<number, string> {
   return map;
 }
 
+/** Map sourcePersonId → level for real people linked in a scenario (live from the roster). */
+export function usePersonLevels(nodes: PlaygroundNode[]): Map<number, string> {
+  const sourceIds = nodes
+    .filter((n) => n.sourcePersonId !== null)
+    .map((n) => n.sourcePersonId!);
+
+  const people = useLiveQuery(async () => {
+    if (sourceIds.length === 0) return [];
+    return db.people.where('id').anyOf(sourceIds).toArray();
+  }, [sourceIds.join(',')]) ?? [];
+
+  const map = new Map<number, string>();
+  for (const p of people) {
+    if (p.id && p.level) map.set(p.id, p.level);
+  }
+  return map;
+}
+
 /* ── Scenario CRUD ── */
 
 export function useScenarios() {
@@ -175,7 +193,7 @@ export async function reparentNode(nodeId: number, newParentNodeId: number | nul
   }
 }
 
-export async function updateNode(nodeId: number, changes: Partial<Pick<PlaygroundNode, 'label' | 'role' | 'charter'>>) {
+export async function updateNode(nodeId: number, changes: Partial<Pick<PlaygroundNode, 'label' | 'role' | 'charter' | 'level'>>) {
   await db.playgroundNodes.update(nodeId, changes);
   const node = await db.playgroundNodes.get(nodeId);
   if (node) {

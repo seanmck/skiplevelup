@@ -6,8 +6,9 @@ import { TalentDiscussionPage } from '../talent-discussion/TalentDiscussionPage'
 import { RubricImportFlow } from '../promo-discussion/RubricImportFlow';
 import { BackupPanel } from '../backup/BackupPanel';
 import { OrgExportPanel } from '../backup/OrgExportPanel';
+import { PlaygroundSettingsPanel } from '../playground/PlaygroundSettingsPanel';
 
-type SettingsTab = 'import' | 'promos' | 'rewards' | 'talent' | 'rubric' | 'share' | 'backup';
+type SettingsTab = 'import' | 'promos' | 'rewards' | 'talent' | 'rubric' | 'share' | 'playground' | 'backup';
 
 const tabs: { key: SettingsTab; label: string }[] = [
   { key: 'import', label: 'Import People' },
@@ -16,6 +17,7 @@ const tabs: { key: SettingsTab; label: string }[] = [
   { key: 'talent', label: 'Talent Discussion' },
   { key: 'rubric', label: 'Promo Rubric' },
   { key: 'share', label: 'Share with Manager' },
+  { key: 'playground', label: 'Playground' },
   { key: 'backup', label: 'Backup & Restore' },
 ];
 
@@ -53,6 +55,7 @@ export function SettingsPage() {
         {tab === 'talent' && <TalentDiscussionPage hideHeader />}
         {tab === 'rubric' && <RubricImportFlow inline />}
         {tab === 'share' && <OrgExportPanel />}
+        {tab === 'playground' && <PlaygroundSettingsPanel />}
         {tab === 'backup' && <BackupPanel inline />}
       </div>
     </div>
