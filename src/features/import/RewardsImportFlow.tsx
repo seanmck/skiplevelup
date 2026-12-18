@@ -55,6 +55,8 @@ export function RewardsImportFlow({ inline }: { inline?: boolean }) {
     [parsed, allPeople, allRewards, rewardsDate]
   );
 
+  const missingRatings = parsed.filter((r) => r.impact === undefined).length;
+
   const toImport: RewardsItem[] = [
     ...buckets.ratings,
     ...buckets.promotions,
@@ -136,10 +138,10 @@ export function RewardsImportFlow({ inline }: { inline?: boolean }) {
         <>
           <h2 className="mb-1 text-xl font-bold text-walnut">Import Rewards</h2>
           <p className="mb-5 text-sm text-warm-gray">
-            Upload the annual rewards CSV. Reads <strong>Employee</strong>, <strong>Impact</strong>{' '}
+            Upload the annual rewards CSV. Reads <strong>Employee</strong>, <strong>Rating</strong>{' '}
             ({impactScale.map((i) => i.value).join('/')}
             {impactScale.some((i) => i.label) && ' or the label'}), <strong>Promotion increase</strong> and{' '}
-            <strong>Current Level</strong>. Bonus, stock and merit columns are ignored. Any non-zero
+            <strong>Current Level</strong> (or <strong>Level at Rewards</strong>). Bonus, stock and merit columns are ignored. Any non-zero
             promotion increase records a promotion to the next level.
           </p>
           <div className="mb-5 max-w-xs">
@@ -183,6 +185,13 @@ export function RewardsImportFlow({ inline }: { inline?: boolean }) {
             {parsed.length} rows parsed for {fiscalYearLabel(fiscalYear)}, dated {formatDate(rewardsDate)}.
             Review the buckets below before importing.
           </p>
+          {missingRatings > 0 && (
+            <p role="alert" className="mb-5 text-sm text-terracotta">
+              {missingRatings === parsed.length
+                ? 'No ratings found in this file. Make sure it has a Rating column.'
+                : `${missingRatings} of ${parsed.length} rows have no rating. No rating will be recorded for them.`}
+            </p>
+          )}
 
           <div className="space-y-5">
             <BucketSection

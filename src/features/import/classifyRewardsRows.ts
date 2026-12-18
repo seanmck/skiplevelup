@@ -20,7 +20,7 @@ export interface RewardsBuckets {
 }
 
 function invalidReason(row: MappedRewardsRow): string | null {
-  if (row.impact === null) return `Unrecognised Impact "${row.impactRaw}"`;
+  if (row.impact === null) return `Unrecognised rating "${row.impactRaw}"`;
   if (row.promoted === null) return `Non-numeric Promotion increase "${row.promoRaw}"`;
   if (row.promoted && !nextLevel(row.currentLevel)) {
     return `Can't work out next level from "${row.currentLevel || '(blank)'}"`;
