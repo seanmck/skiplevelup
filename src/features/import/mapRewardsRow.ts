@@ -45,7 +45,7 @@ export function mapRewardsRow(row: RawRow, fiscalYear: number): MappedRewardsRow
   const employee = pick(normalized, ['employee', 'employee name', 'name', 'alias']);
   if (!employee) return null;
 
-  const impactRaw = pick(normalized, ['impact', 'impact rating']);
+  const impactRaw = pick(normalized, ['rating', 'impact', 'impact rating']);
   const promoRaw = pick(normalized, ['promotion increase', 'promo increase', 'promotion']);
 
   return {
