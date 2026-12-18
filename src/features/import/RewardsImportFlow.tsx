@@ -11,13 +11,29 @@ import type { Reward } from '../../types';
 
 type Step = 'pick' | 'preview' | 'done';
 
-function todayIso(): string {
-  return new Date().toISOString().split('T')[0];
+const FISCAL_YEARS_SHOWN = 10;
+
+/** Annual rewards for a fiscal year always land on September 1 of its named year (FY26 → Sep 1, 2026). */
+function rewardsDateFor(fiscalYear: number): Date {
+  return new Date(fiscalYear, 8, 1, 12);
+}
+
+/** Fiscal year of the most recent September 1. */
+function latestRewardsFiscalYear(now = new Date()): number {
+  return now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+}
+
+function fiscalYearLabel(fiscalYear: number): string {
+  return `FY${String(fiscalYear % 100).padStart(2, '0')}`;
+}
+
+function formatDate(date: Date): string {
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 export function RewardsImportFlow({ inline }: { inline?: boolean }) {
   const [step, setStep] = useState<Step>('pick');
-  const [dateIso, setDateIso] = useState(todayIso);
+  const [fiscalYear, setFiscalYear] = useState(() => latestRewardsFiscalYear());
   const [parsed, setParsed] = useState<MappedRewardsRow[]>([]);
   const [includeFormer, setIncludeFormer] = useState(true);
   const [imported, setImported] = useState({ ratings: 0, promotions: 0 });
@@ -27,7 +43,12 @@ export function RewardsImportFlow({ inline }: { inline?: boolean }) {
   const allPeople = useLiveQuery(() => db.people.toArray());
   const allRewards = useLiveQuery(() => db.rewards.toArray());
 
-  const rewardsDate = useMemo(() => new Date(dateIso + 'T12:00:00'), [dateIso]);
+  const rewardsDate = useMemo(() => rewardsDateFor(fiscalYear), [fiscalYear]);
+  // Starts at this calendar year so rewards can be loaded shortly before September 1.
+  const fiscalYears = Array.from(
+    { length: FISCAL_YEARS_SHOWN },
+    (_, i) => new Date().getFullYear() - i
+  );
   const buckets = useMemo(
     () => classifyRewardsRows(parsed, allPeople ?? [], allRewards ?? [], rewardsDate),
     [parsed, allPeople, allRewards, rewardsDate]
@@ -120,23 +141,33 @@ export function RewardsImportFlow({ inline }: { inline?: boolean }) {
             promotion increase records a promotion to the next level.
           </p>
           <div className="mb-5 max-w-xs">
-            <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray">
-              Rewards date
+            <label
+              htmlFor="rewards-fiscal-year"
+              className="mb-1 block text-[11px] font-medium uppercase tracking-[0.5px] text-warm-gray"
+            >
+              Fiscal year
             </label>
-            <input
-              type="date"
-              value={dateIso}
-              onChange={(e) => setDateIso(e.target.value)}
+            <select
+              id="rewards-fiscal-year"
+              value={fiscalYear}
+              onChange={(e) => setFiscalYear(Number(e.target.value))}
               className="w-full rounded border border-border bg-cream px-3 py-2 font-mono text-sm text-walnut focus:border-gold focus:outline-none"
-            />
-            <p className="mt-1 text-xs text-warm-gray">Applied to every rating and promotion in the file.</p>
+            >
+              {fiscalYears.map((fy) => (
+                <option key={fy} value={fy}>
+                  {fiscalYearLabel(fy)}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-warm-gray">
+              Every rating and promotion in the file will be dated {formatDate(rewardsDate)}.
+            </p>
           </div>
           {error && <p className="mb-4 text-sm text-terracotta">{error}</p>}
           <input ref={fileRef} type="file" accept=".csv" onChange={handleFile} className="hidden" />
           <button
             onClick={() => fileRef.current?.click()}
-            disabled={!dateIso}
-            className="rounded-lg bg-walnut px-4 py-2.5 text-sm font-medium text-cream hover:bg-walnut/90 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-lg bg-walnut px-4 py-2.5 text-sm font-medium text-cream hover:bg-walnut/90 transition-colors"
           >
             Choose CSV File
           </button>
@@ -147,8 +178,7 @@ export function RewardsImportFlow({ inline }: { inline?: boolean }) {
         <>
           <h2 className="mb-1 text-xl font-bold text-walnut">Preview Rewards Import</h2>
           <p className="mb-5 text-sm text-warm-gray">
-            {parsed.length} rows parsed, dated{' '}
-            {rewardsDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}.
+            {parsed.length} rows parsed for {fiscalYearLabel(fiscalYear)}, dated {formatDate(rewardsDate)}.
             Review the buckets below before importing.
           </p>
 

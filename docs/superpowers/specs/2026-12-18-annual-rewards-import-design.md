@@ -25,8 +25,9 @@ Merit increase, Promotion increase`.
 3. Per-person import on the History tab — rejected: defeats bulk loading.
 
 ## Design
-**Flow.** Settings gets a "Rewards" tab. The user picks a CSV and a **rewards date**
-(the sheet has no date column); every imported reward uses that date.
+**Flow.** Settings gets a "Rewards" tab. The user picks a CSV and a **fiscal year**
+(the sheet has no date column); every imported reward is dated September 1 of
+that year (FY26 → Sep 1, 2026).
 
 **Impact parsing.** Accept a number (`0, 70, 100, 140, 200`, optional `%`) or a
 label, case-insensitive:
