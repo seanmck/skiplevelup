@@ -22,6 +22,31 @@ function extractLevelNum(level: string): number {
   return m ? parseInt(m[0], 10) : 0;
 }
 
+const PROMO_PILL_W = 36;
+const LABEL_GAP = 4;
+const DURATION_CHAR_W = 5.4; // 9px IBM Plex Mono
+
+/**
+ * Place a segment's duration label. Normally it is centered above the line, but
+ * the promo pill occupies the same band at the segment's start, so on short
+ * stays the label has to move: past the pill on the open segment (nothing
+ * follows it), or below the line on closed ones (the next step follows it).
+ */
+function durationLabelPosition(
+  seg: { x1: number; y1: number; x2: number; label: string; dashed: boolean },
+  hasPromoPill: boolean,
+): { x: number; y: number } {
+  const mid = (seg.x1 + seg.x2) / 2;
+  const halfLabel = (seg.label.length * DURATION_CHAR_W) / 2;
+  const above = seg.y1 - 8;
+  const clearOfPill = seg.x1 + PROMO_PILL_W / 2 + LABEL_GAP + halfLabel;
+
+  if (!hasPromoPill || mid >= clearOfPill) return { x: mid, y: above };
+  if (seg.dashed) return { x: clearOfPill, y: above };
+  // Below the line, keep clear of the vertical riser at the segment's start.
+  return { x: Math.max(mid, seg.x1 + LABEL_GAP + halfLabel), y: seg.y1 + 13 };
+}
+
 function VelocityChart({ result }: { result: VelocityResult }) {
   const history = result.history;
   if (history.length === 0) return null;
@@ -73,7 +98,7 @@ function VelocityChart({ result }: { result: VelocityResult }) {
   }
 
   // Build segments
-  const segments: { x1: number; y1: number; x2: number; y2: number; label: string; dashed: boolean }[] = [];
+  const segments: { x1: number; y1: number; x2: number; y2: number; label: string; dashed: boolean; labelX: number; labelY: number }[] = [];
   const promoMarkers: { cx: number; level: string }[] = [];
 
   const sorted = [...history].sort(
@@ -86,14 +111,16 @@ function VelocityChart({ result }: { result: VelocityResult }) {
     const isDashed = entry.endDate === null;
     const duration = monthsBetween(entry.startDate, endDate);
 
-    segments.push({
+    const seg = {
       x1: x(new Date(entry.startDate)),
       y1: y(entry.level),
       x2: x(endDate),
       y2: y(entry.level),
       label: duration > 0 ? `${duration}mo` : '',
       dashed: isDashed,
-    });
+    };
+    const labelPos = durationLabelPosition(seg, i > 0 && entry.event === 'promotion');
+    segments.push({ ...seg, labelX: labelPos.x, labelY: labelPos.y });
 
     // Vertical connector to next level
     if (i < sorted.length - 1) {
@@ -105,6 +132,8 @@ function VelocityChart({ result }: { result: VelocityResult }) {
         y2: y(next.level),
         label: '',
         dashed: false,
+        labelX: 0,
+        labelY: 0,
       });
 
       if (next.event === 'promotion') {
@@ -174,8 +203,8 @@ function VelocityChart({ result }: { result: VelocityResult }) {
             />
             {seg.label && (
               <text
-                x={(seg.x1 + seg.x2) / 2}
-                y={seg.y1 - 8}
+                x={seg.labelX}
+                y={seg.labelY}
                 textAnchor="middle"
                 className="fill-walnut"
                 style={{ fontSize: '9px', fontFamily: 'IBM Plex Mono, monospace' }}
@@ -200,9 +229,9 @@ function VelocityChart({ result }: { result: VelocityResult }) {
               opacity="0.5"
             />
             <rect
-              x={m.cx - 18}
+              x={m.cx - PROMO_PILL_W / 2}
               y={y(m.level) - 20}
-              width="36"
+              width={PROMO_PILL_W}
               height="14"
               rx="3"
               fill="#8B6E8F"
