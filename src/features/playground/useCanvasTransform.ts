@@ -186,19 +186,28 @@ export function useCanvasTransform() {
     setTransform({ scale: 1, panX: 0, panY: 0 });
   }, []);
 
-  const fitToView = useCallback((contentWidth: number, contentHeight: number, offsetX = 0, offsetY = 0) => {
+  const fitToView = useCallback((
+    contentWidth: number,
+    contentHeight: number,
+    offsetX = 0,
+    offsetY = 0,
+    opts: { minScale?: number; maxScale?: number; padding?: number } = {},
+  ) => {
     const vp = viewportRef.current;
     if (!vp || contentWidth <= 0 || contentHeight <= 0) return;
-    const padding = 60;
+    const padding = opts.padding ?? 60;
     const vw = vp.clientWidth;
     const vh = vp.clientHeight;
     const sx = (vw - padding * 2) / contentWidth;
     const sy = (vh - padding * 2) / contentHeight;
-    const ns = clamp(Math.min(sx, sy), MIN_SCALE, 1.5);
+    const ns = clamp(Math.min(sx, sy), opts.minScale ?? MIN_SCALE, opts.maxScale ?? 1.5);
+    // When the content is taller than the viewport at this scale, pin it to the top
+    // (the manager card) rather than centring it.
+    const fitsVertically = contentHeight * ns <= vh;
     setTransform({
       scale: ns,
       panX: (vw - contentWidth * ns) / 2 - offsetX * ns,
-      panY: (vh - contentHeight * ns) / 2 - offsetY * ns,
+      panY: fitsVertically ? (vh - contentHeight * ns) / 2 - offsetY * ns : -offsetY * ns,
     });
   }, []);
 
