@@ -40,7 +40,7 @@ export async function upsertPromoRubricAssessment(
   cycle: string,
   patch: Partial<Record<RubricCategoryId, RubricRating | undefined>> &
     Partial<Record<RubricTextId, string>> &
-    { note?: string },
+    { note?: string; approved?: boolean; promoRewardId?: number },
 ): Promise<void> {
   const existing = await db.promoRubricAssessments
     .where('[personId+cycle]')

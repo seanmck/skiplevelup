@@ -1,4 +1,6 @@
 import { db } from './database';
+import { syncPersonLevelFromPromotions } from './promotionLevels';
+import type { Person } from '../types';
 
 const MIGRATION_KEY = 'skiplevelup-migrations';
 
@@ -39,6 +41,51 @@ function fyQuarterToMonth(promo: string): string | null {
   return `${mapping.calYear}-${String(mapping.month).padStart(2, '0')}`;
 }
 
+function monthValueToDate(monthValue: string): Date | null {
+  const match = monthValue.match(/^(\d{4})-(\d{2})$/);
+  if (!match) return null;
+  return new Date(parseInt(match[1], 10), parseInt(match[2], 10) - 1, 1, 12);
+}
+
+function nextLevelLabel(level: string | undefined | null): string | null {
+  if (!level) return null;
+  const match = level.match(/^([A-Za-z]*)(\d+)$/);
+  if (!match) return null;
+  const prefix = match[1] || 'L';
+  return `${prefix}${parseInt(match[2], 10) + 1}`;
+}
+
+async function createPromoRewardIfMissing(person: Person, cycle: string): Promise<number | undefined> {
+  if (!person.id) return undefined;
+
+  const targetLevel = nextLevelLabel(person.level);
+  const monthValue = fyQuarterToMonth(cycle);
+  const rewardDate = monthValue ? monthValueToDate(monthValue) : null;
+  if (!targetLevel || !rewardDate) return undefined;
+
+  const existing = await db.rewards
+    .where('personId')
+    .equals(person.id)
+    .filter((reward) => (
+      reward.type === 'promotion' &&
+      reward.note?.toLowerCase() === targetLevel.toLowerCase()
+    ))
+    .first();
+
+  if (existing) return undefined;
+
+  const rewardId = await db.rewards.add({
+    personId: person.id,
+    type: 'promotion',
+    date: rewardDate,
+    note: targetLevel,
+  });
+  const now = new Date();
+  await syncPersonLevelFromPromotions(person.id, now);
+  await db.people.update(person.id, { updatedAt: now });
+  return rewardId;
+}
+
 export async function runMigrations() {
   const done = getMigrationsDone();
 
@@ -67,5 +114,27 @@ export async function runMigrations() {
     }
 
     markDone('backfill-promo-timeline');
+  }
+
+  if (!done.has('backfill-approved-promo-rewards')) {
+    const peopleById = new Map((await db.people.toArray()).map((person) => [person.id, person]));
+    const assessments = await db.promoRubricAssessments
+      .filter((assessment) => !!assessment.approved && !assessment.promoRewardId)
+      .toArray();
+
+    for (const assessment of assessments) {
+      const person = peopleById.get(assessment.personId);
+      if (!person || assessment.id === undefined) continue;
+
+      const rewardId = await createPromoRewardIfMissing(person, assessment.cycle);
+      if (rewardId !== undefined) {
+        await db.promoRubricAssessments.update(assessment.id, {
+          promoRewardId: rewardId,
+          updatedAt: new Date(),
+        });
+      }
+    }
+
+    markDone('backfill-approved-promo-rewards');
   }
 }

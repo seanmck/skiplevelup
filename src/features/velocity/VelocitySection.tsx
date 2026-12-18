@@ -91,7 +91,7 @@ function VelocityChart({ result }: { result: VelocityResult }) {
       y1: y(entry.level),
       x2: x(endDate),
       y2: y(entry.level),
-      label: `${duration}mo`,
+      label: duration > 0 ? `${duration}mo` : '',
       dashed: isDashed,
     });
 
@@ -120,6 +120,14 @@ function VelocityChart({ result }: { result: VelocityResult }) {
     const markerDate = new Date(new Date(currentEntry.startDate).getTime() + result.orgAvgMonths * 30 * 24 * 60 * 60 * 1000);
     orgMarkerX = x(markerDate);
   }
+
+  // If the most recent promotion marker sits essentially on top of "now"
+  // (freshly promoted, or a future-dated approval), the separate "Now" dot and
+  // label collide with the promo pill and its date label — producing an
+  // unreadable overlap. Drop the redundant "Now" glyphs and let the promo
+  // marker stand in as the current position.
+  const NOW_MERGE_PX = 22;
+  const promoOnNow = promoMarkers.some((m) => Math.abs(m.cx - x(now)) <= NOW_MERGE_PX);
 
   return (
     <div className="mb-4 overflow-x-auto">
@@ -235,15 +243,17 @@ function VelocityChart({ result }: { result: VelocityResult }) {
           </g>
         )}
 
-        {/* Now marker */}
-        <circle
-          cx={x(now)}
-          cy={y(result.currentLevel!)}
-          r="4"
-          fill="#C4A87C"
-          stroke="#EFEBE3"
-          strokeWidth="1.5"
-        />
+        {/* Now marker (hidden when it coincides with the latest promo marker) */}
+        {!promoOnNow && (
+          <circle
+            cx={x(now)}
+            cy={y(result.currentLevel!)}
+            r="4"
+            fill="#C4A87C"
+            stroke="#EFEBE3"
+            strokeWidth="1.5"
+          />
+        )}
 
         {/* Future level (hollow) */}
         {result.currentLevel && (
@@ -280,15 +290,17 @@ function VelocityChart({ result }: { result: VelocityResult }) {
             {formatDate(new Date(entry.startDate))}
           </text>
         ))}
-        <text
-          x={x(now)}
-          y={H - PAD.bottom + 14}
-          textAnchor="middle"
-          className="fill-gold"
-          style={{ fontSize: '8px', fontFamily: 'IBM Plex Mono, monospace', fontWeight: 500 }}
-        >
-          Now
-        </text>
+        {!promoOnNow && (
+          <text
+            x={x(now)}
+            y={H - PAD.bottom + 14}
+            textAnchor="middle"
+            className="fill-gold"
+            style={{ fontSize: '8px', fontFamily: 'IBM Plex Mono, monospace', fontWeight: 500 }}
+          >
+            Now
+          </text>
+        )}
       </svg>
     </div>
   );

@@ -6,6 +6,7 @@ import { addWin } from '../../db/hooks/useWins';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { IMPACT_SCALE, impactLabel } from '../../shared/impactScale';
+import { syncPersonLevelFromPromotions } from '../../db/promotionLevels';
 import { TalentDiscussionSection } from './TalentDiscussionSection';
 import { VelocitySection } from '../velocity/VelocitySection';
 import { useIsRedacted } from '../../shared/ManagerDataContext';
@@ -548,13 +549,17 @@ function RewardsSection({
 
   async function handleSave() {
     const numValue = value ? parseInt(value, 10) : undefined;
+    const rewardDate = new Date(date + 'T12:00:00');
     await db.rewards.add({
       personId,
       type,
-      date: new Date(date + 'T12:00:00'),
+      date: rewardDate,
       value: type === 'perf-rating' ? numValue : undefined,
       note: note.trim() || undefined,
     });
+    if (type === 'promotion') {
+      await syncPersonLevelFromPromotions(personId);
+    }
     setValue('');
     setNote('');
     setAdding(false);
