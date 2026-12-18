@@ -6,7 +6,7 @@ import { classifyRewardsRows, type InvalidRewardsRow, type RewardsItem } from '.
 import { BucketSection } from './PromoImportFlow';
 import { db } from '../../db/database';
 import { syncPersonLevelFromPromotions } from '../../db/promotionLevels';
-import { impactLabel } from '../../shared/impactScale';
+import { impactLabel, impactScaleFor } from '../../shared/impactScale';
 import type { Reward } from '../../types';
 
 type Step = 'pick' | 'preview' | 'done';
@@ -43,6 +43,7 @@ export function RewardsImportFlow({ inline }: { inline?: boolean }) {
   const allPeople = useLiveQuery(() => db.people.toArray());
   const allRewards = useLiveQuery(() => db.rewards.toArray());
 
+  const impactScale = impactScaleFor(fiscalYear);
   const rewardsDate = useMemo(() => rewardsDateFor(fiscalYear), [fiscalYear]);
   // Starts at this calendar year so rewards can be loaded shortly before September 1.
   const fiscalYears = Array.from(
@@ -82,7 +83,7 @@ export function RewardsImportFlow({ inline }: { inline?: boolean }) {
           return;
         }
         const mapped = rows
-          .map(mapRewardsRow)
+          .map((row) => mapRewardsRow(row, fiscalYear))
           .filter((r): r is MappedRewardsRow => r !== null);
         if (mapped.length === 0) {
           setError('No valid rows found. Make sure the CSV has an Employee column.');
@@ -136,7 +137,8 @@ export function RewardsImportFlow({ inline }: { inline?: boolean }) {
           <h2 className="mb-1 text-xl font-bold text-walnut">Import Rewards</h2>
           <p className="mb-5 text-sm text-warm-gray">
             Upload the annual rewards CSV. Reads <strong>Employee</strong>, <strong>Impact</strong>{' '}
-            (0/70/100/140/200 or the label), <strong>Promotion increase</strong> and{' '}
+            ({impactScale.map((i) => i.value).join('/')}
+            {impactScale.some((i) => i.label) && ' or the label'}), <strong>Promotion increase</strong> and{' '}
             <strong>Current Level</strong>. Bonus, stock and merit columns are ignored. Any non-zero
             promotion increase records a promotion to the next level.
           </p>
@@ -187,21 +189,21 @@ export function RewardsImportFlow({ inline }: { inline?: boolean }) {
               title="Impact ratings to import"
               tone="action"
               rows={buckets.ratings}
-              renderRow={(i) => <ItemView item={i} />}
+              renderRow={(i) => <ItemView item={i} fiscalYear={fiscalYear} />}
               emptyText="No new ratings for active employees."
             />
             <BucketSection
               title="Promotions to import"
               tone="action"
               rows={buckets.promotions}
-              renderRow={(i) => <ItemView item={i} />}
+              renderRow={(i) => <ItemView item={i} fiscalYear={fiscalYear} />}
               emptyText="No promotions in this file."
             />
             <BucketSection
               title="Former employees"
               tone="action"
               rows={buckets.former}
-              renderRow={(i) => <ItemView item={i} />}
+              renderRow={(i) => <ItemView item={i} fiscalYear={fiscalYear} />}
               emptyText="No ratings or promotions for former employees."
               headerExtra={
                 buckets.former.length > 0 ? (
@@ -221,7 +223,7 @@ export function RewardsImportFlow({ inline }: { inline?: boolean }) {
               title="Already recorded"
               tone="muted"
               rows={buckets.alreadyRecorded}
-              renderRow={(i) => <ItemView item={i} />}
+              renderRow={(i) => <ItemView item={i} fiscalYear={fiscalYear} />}
               emptyText="No duplicates."
               subtitle={`Person already has a rating in ${rewardsDate.getFullYear()}, or a promotion to this level. Will be skipped.`}
             />
@@ -283,7 +285,8 @@ export function RewardsImportFlow({ inline }: { inline?: boolean }) {
   return <div>{content}</div>;
 }
 
-function ItemView({ item }: { item: RewardsItem }) {
+function ItemView({ item, fiscalYear }: { item: RewardsItem; fiscalYear: number }) {
+  const label = item.kind === 'rating' ? impactLabel(item.value, fiscalYear) : undefined;
   return (
     <>
       <td className="px-3 py-2 font-medium text-walnut">{item.person.name}</td>
@@ -291,7 +294,8 @@ function ItemView({ item }: { item: RewardsItem }) {
       <td className="px-3 py-2 text-xs text-walnut">
         {item.kind === 'rating' ? (
           <>
-            {impactLabel(item.value)} <span className="font-mono text-gold">· {item.value}</span>
+            {label && `${label} `}
+            <span className="font-mono text-gold">{label && '· '}{item.value}</span>
           </>
         ) : (
           <span className="font-mono">

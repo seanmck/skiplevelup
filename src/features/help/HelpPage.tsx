@@ -242,7 +242,8 @@ npm run dev`}</Code>
                   <Td><UI>Settings → Import rewards</UI></Td>
                   <Td>
                     <UI>Employee</UI> (name or alias), <UI>Impact</UI> (0/70/100/140/200 or
-                    {' '}Unsatisfactory → Transformational), <UI>Promotion increase</UI> (non-zero = promoted),
+                    {' '}Unsatisfactory → Transformational; for FY25 and earlier,
+                    {' '}0/60/80/100/120/140/160/180/200), <UI>Promotion increase</UI> (non-zero = promoted),
                     {' '}<UI>Current Level</UI> (pre-promotion; new level is +1). You pick the fiscal year
                     {' '}at upload; everything is dated September 1 of that year. Bonus, stock and merit columns are ignored.
                   </Td>
