@@ -17,7 +17,7 @@ const tabs: { key: SettingsTab; label: string }[] = [
   { key: 'talent', label: 'Talent Discussion' },
   { key: 'rubric', label: 'Promo Rubric' },
   { key: 'share', label: 'Share with Manager' },
-  { key: 'playground', label: 'Playground' },
+  { key: 'playground', label: 'Org Playground' },
   { key: 'backup', label: 'Backup & Restore' },
 ];
 

@@ -48,7 +48,7 @@ function useNavItems(): NavItemSpec[] {
     { to: '/follow-ups', label: 'Follow-ups' },
     { to: '/team',       label: 'Roster' },
     { to: '/promos',     label: 'Promos' },
-    { to: '/playground',  label: 'Playground' },
+    { to: '/playground',  label: 'Org Playground' },
     { to: '/former',     label: 'Former' },
     { to: '/settings',   label: 'Settings' },
     { to: '/help',       label: 'Help' },
