@@ -93,7 +93,7 @@ export function PlaygroundNodeDrawer({ node, allNodes, onClose, onReparented, le
     <Drawer
       open={node !== null}
       onClose={handleClose}
-      eyebrow="Playground"
+      eyebrow="Org Playground"
       title={node?.label ?? ''}
     >
       {node && (

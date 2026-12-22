@@ -160,7 +160,7 @@ export function PlaygroundEditorPage() {
       <div className="text-center text-warm-gray py-16">
         <p className="text-lg">Scenario not found.</p>
         <Link to="/playground" className="mt-4 inline-block text-sm text-walnut underline">
-          Back to Playground
+          Back to Org Playground
         </Link>
       </div>
     );
